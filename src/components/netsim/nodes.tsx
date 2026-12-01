@@ -356,6 +356,12 @@ export const SubnetNode = memo(function SubnetNode({ id, data, selected }: NodeP
 
 function subtitle(kind: ResourceKind, data: Record<string, unknown>, internal: boolean): string {
   switch (kind) {
+    case 'routeServer':
+      return 'ASN 65515';
+    case 'privateDnsZone':
+      return String(data.zoneName ?? '');
+    case 'vwanHub':
+      return `${String(data.addressPrefix ?? '')}${data.secured ? ' · secured' : ''}`;
     case 'loadBalancer':
       return internal ? `${String(data.privateIp ?? '')} · internal` : `${String(data.publicFrontendIp ?? '')} · public`;
     case 'nsg': {
@@ -439,6 +445,9 @@ export const NODE_TYPES = {
   privateEndpoint: ResourceNode,
   loadBalancer: ResourceNode,
   appGateway: ResourceNode,
+  routeServer: ResourceNode,
+  privateDnsZone: ResourceNode,
+  vwanHub: ResourceNode,
   nsg: ResourceNode,
   routeTable: ResourceNode,
   natGateway: ResourceNode,

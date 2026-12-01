@@ -44,6 +44,9 @@ export function linkTargets(nodes: NodeLike[], edges: EdgeLike[], sourceId: stri
     );
     if (linked) continue;
 
+    // A virtual network connects to at most one Virtual WAN hub.
+    if (inferred.kind === 'hubConnection' && edges.some((edge) => edge.type === 'hubConnection' && edge.target === to.id)) continue;
+
     if (inferred.kind === 'association') {
       const slotTaken = edges.some(
         (edge) => edge.type === 'association' && edge.target === to.id && byId.get(edge.source)?.type === from.type

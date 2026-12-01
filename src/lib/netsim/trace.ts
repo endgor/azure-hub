@@ -1,12 +1,15 @@
 import { cidrContainsIp, formatIp, isPrivateIp, parseIp } from './ip';
-import { effectiveRoutes, lookupRoute, prefixesAdvertisedByGateway } from './routes';
+import { ecmpSet, effectiveRoutes, lookupRoute, prefixesAdvertisedByGateway, routeServerRoutes } from './routes';
 import { AZURE_LB_IP, evaluateFirewall, evaluateNsg, virtualNetworkTag, type Flow } from './rules';
-import { findAnyEndpointByIp, findEndpointByIp, type TEndpoint, type Topology } from './topology';
+import { findAnyEndpointByIp, findEndpointByIp, type TEndpoint, type THub, type Topology } from './topology';
+import { resolveName } from './dns';
 import type { Protocol } from './types';
 
 export interface TraceRequest {
   sourceId: string;
   destinationId: string;
+  /** Resolve this DNS name from the source instead of picking a destination resource. */
+  destinationName?: string;
   protocol: Exclude<Protocol, 'Any'>;
   port: number;
 }
@@ -285,6 +288,81 @@ class Walker {
     return this.block(gateway.id, `${gateway.name} cannot reach any backend`, failures[0] ? `${failures[0].endpoint.name}: ${failures[0].title}` : undefined);
   }
 
+  /** Firewall in a secured Virtual WAN hub. Returns false when it denies. */
+  private hubFirewall(hub: THub): boolean {
+    if (this.opts.evaluateRules) {
+      const verdict = evaluateFirewall(hub.firewallRules, this.flow, { vnetTag: [] });
+      this.hops.push({
+        nodeId: hub.id,
+        status: verdict.allowed ? 'ok' : 'blocked',
+        title: `${hub.name} firewall: ${verdict.allowed ? 'allowed' : 'denied'}`,
+        detail: verdict.isDefault ? verdict.ruleName : `Rule ${verdict.ruleName} (priority ${verdict.priority})`,
+      });
+      if (!verdict.allowed) {
+        this.blockedAt = hub.id;
+        return false;
+      }
+    } else {
+      this.hops.push({ nodeId: hub.id, status: 'ok', title: `Passes ${hub.name} firewall` });
+    }
+    this.stateful.push(hub.id);
+    return true;
+  }
+
+  /** Forwarding by the Virtual WAN hub router (any-to-any, routing intent, hub-to-hub). */
+  private throughHub(entry: THub, fromSite?: TEndpoint): PathResult {
+    const { topo, flow } = this;
+    const destination = topo.endpoints.get(this.opts.destinationId);
+    this.visit(entry.id);
+    let target: { hub: THub; vnetId?: string; siteId?: string } | null = null;
+    for (const hub of topo.hubs.values()) {
+      for (const vnetId of hub.vnetIds) {
+        if (!target && topo.vnets.get(vnetId)?.spaces.some((cidr) => cidrContainsIp(cidr, flow.dstIp))) target = { hub, vnetId };
+      }
+      for (const siteId of hub.siteIds) {
+        if (!target && topo.endpoints.get(siteId)?.prefixes.some((cidr) => cidrContainsIp(cidr, flow.dstIp))) target = { hub, siteId };
+      }
+    }
+    this.hops.push({ nodeId: entry.id, status: 'ok', title: `${entry.name} router takes it`, detail: 'Virtual WAN routes between connected VNets, branches and other hubs.' });
+
+    if (!target && !isPrivateIp(flow.dstIp)) {
+      if (!entry.internetIntent) {
+        return this.block(entry.id, `${entry.name} has no internet route`, 'Without an internet routing intent the hub neither advertises nor routes 0.0.0.0/0.');
+      }
+      if (!this.hubFirewall(entry)) return this.result(false);
+      this.hops.push({ nodeId: entry.id, status: 'ok', title: `SNAT to ${entry.name} firewall public IP` });
+      if (destination?.kind === 'internet') this.visit(destination.id);
+      this.hops.push({ nodeId: destination?.id, status: 'ok', title: `Delivered to ${formatIp(flow.dstIp)} on the internet` });
+      this.deliveredTo = destination?.id;
+      return this.result(true);
+    }
+    if (!target) return this.block(entry.id, `${entry.name} has no route to ${formatIp(flow.dstIp)}`, 'No connected VNet, branch or remote hub owns this address.');
+    if (fromSite && target.siteId && !entry.branchToBranch) {
+      return this.block(entry.id, 'Branch-to-branch is disabled in the Virtual WAN');
+    }
+
+    if (entry.privateIntent) {
+      if (!this.hubFirewall(entry)) return this.result(false);
+    } else if (entry.secured) {
+      this.hops.push({ nodeId: entry.id, status: 'info', title: `${entry.name} firewall is not in the path`, detail: 'Without a private routing intent, traffic between connections bypasses the hub firewall.' });
+    }
+    if (target.hub.id !== entry.id) {
+      this.visit(target.hub.id);
+      this.hops.push({ nodeId: target.hub.id, status: 'ok', title: `Hub-to-hub: ${entry.name} → ${target.hub.name}` });
+      if (target.hub.privateIntent && !this.hubFirewall(target.hub)) return this.result(false);
+    }
+    if (target.vnetId) {
+      const endpoint = findEndpointByIp(topo, flow.dstIp, new Set([target.vnetId]));
+      if (!endpoint) return this.block(target.hub.id, `No resource owns ${formatIp(flow.dstIp)} in ${this.name(target.vnetId)}`);
+      return this.arrive(endpoint);
+    }
+    const site = topo.endpoints.get(target.siteId as string) as TEndpoint;
+    this.visit(site.id);
+    this.hops.push({ nodeId: site.id, status: 'ok', title: `Delivered to ${site.name}`, detail: formatIp(flow.dstIp) });
+    this.deliveredTo = site.id;
+    return this.result(true);
+  }
+
   walk(source: TEndpoint): PathResult {
     const { topo, flow } = this;
     const destination = topo.endpoints.get(this.opts.destinationId);
@@ -317,10 +395,29 @@ class Walker {
         this.deliveredTo = source.id;
         return this.result(true);
       }
-      if (source.connections.length === 0) {
-        return this.block(source.id, `${source.name} is not connected to Azure`, 'Connect it to a VPN or ExpressRoute gateway.');
+      const tunnelNva = [...topo.endpoints.values()].find(
+        (e) => e.kind === 'nva' && source.ip !== null && e.bgpPrefixes.some((p) => p.prefix > 0 && cidrContainsIp(p, source.ip as number))
+      );
+      if (source.connections.length === 0 && source.hubIds.length > 0) {
+        return this.throughHub(topo.hubs.get(source.hubIds[0]) as THub, source);
       }
-      const gateway = source.connections
+      if (source.connections.length === 0 && tunnelNva) {
+        this.visit(tunnelNva.id);
+        this.hops.push({
+          nodeId: tunnelNva.id,
+          status: 'ok',
+          title: `Arrives through ${tunnelNva.name}'s tunnel`,
+          detail: `${tunnelNva.name} advertises this site's range to Azure, so it carries the traffic in.`,
+        });
+        if (tunnelNva.stateful) this.stateful.push(tunnelNva.id);
+        if (!this.egressFilter(tunnelNva)) return this.block(this.blockedAt, `Blocked leaving ${tunnelNva.name}`);
+        at = tunnelNva;
+        forwardedByAppliance = true;
+        visitedAppliances.add(tunnelNva.id);
+      } else if (source.connections.length === 0) {
+        return this.block(source.id, `${source.name} is not connected to Azure`, 'Connect it to a VPN or ExpressRoute gateway, or a Virtual WAN hub.');
+      }
+      const gateway = at.id !== source.id ? at : source.connections
         .map((id) => topo.endpoints.get(id))
         .find((gw) => gw && prefixesAdvertisedByGateway(topo, gw.id).some((adv) => cidrContainsIp(adv.prefix, flow.dstIp)));
       if (!gateway) {
@@ -330,9 +427,11 @@ class Walker {
           'Gateways advertise their own VNet plus peered VNets that use them (gateway transit + use remote gateways).'
         );
       }
-      this.visit(gateway.id);
-      this.hops.push({ nodeId: gateway.id, status: 'ok', title: `Enters Azure through ${gateway.name}` });
-      at = gateway;
+      if (gateway.id !== tunnelNva?.id || at.id === source.id) {
+        this.visit(gateway.id);
+        this.hops.push({ nodeId: gateway.id, status: 'ok', title: `Enters Azure through ${gateway.name}` });
+        at = gateway;
+      }
     } else {
       if (!source.subnetId) return this.block(source.id, `${source.name} is not inside a subnet`);
       if (!this.egressFilter(source)) return this.block(this.blockedAt, `Blocked leaving ${source.name}`);
@@ -343,22 +442,46 @@ class Walker {
       const vnet = subnet ? topo.vnets.get(subnet.vnetId) : undefined;
       if (!subnet || !vnet) return this.block(at.id, `${at.name} is not inside a subnet`);
 
-      const route = lookupRoute(effectiveRoutes(topo, subnet), flow.dstIp);
+      const routes = effectiveRoutes(topo, subnet);
+      const route = lookupRoute(routes, flow.dstIp);
       if (!route) return this.block(at.id, `No route in ${subnet.name}`);
       const hopLabel =
         route.nextHopType === 'VirtualAppliance' && route.nextHopIp !== undefined
           ? `VirtualAppliance ${formatIp(route.nextHopIp)}`
-          : route.nextHopType;
+          : route.nextHopType === 'VirtualHub'
+            ? `Virtual WAN hub ${this.name(route.hubId)}`
+            : route.nextHopType;
       this.hops.push({
         nodeId: at.id,
         status: 'info',
         title: `Route lookup in ${subnet.name}: ${route.prefix.text} → ${hopLabel}`,
-        detail: `${route.source === 'User' ? 'User-defined route' : route.source === 'VirtualNetworkGateway' ? 'Gateway route' : 'System route'} ${route.name}`,
+        detail: `${route.source === 'User' ? 'User-defined route' : route.source === 'VirtualNetworkGateway' ? 'BGP route' : 'System route'} ${route.name}`,
       });
+      const ecmp = ecmpSet(routes, route);
+      if (ecmp.length > 1 && route.bgpPeerId) {
+        this.hops.push({
+          nodeId: at.id,
+          status: 'info',
+          title: `ECMP across ${ecmp.length} NVAs; following ${this.name(route.bgpPeerId)}`,
+          detail: 'Azure hashes each flow to one of them. Stateful NVAs need SNAT or symmetric hashing to keep replies on the same NVA.',
+        });
+      }
 
       switch (route.nextHopType) {
-        case 'None':
-          return this.block(at.id, 'Dropped: next hop is None', route.source === 'Default' ? 'No VNet, peering or gateway route covers this private destination.' : undefined);
+        case 'None': {
+          // Point at a Route Server in a peered VNet that knows the prefix but isn't used by this VNet.
+          const missedRouteServer = vnet.peerings
+            .filter((peering) => !peering.usesRemoteGateway)
+            .map((peering) => topo.vnets.get(peering.remoteVnetId))
+            .map((remote) => (remote?.routeServerId ? topo.routeServers.get(remote.routeServerId) : undefined))
+            .find((rs) => rs && routeServerRoutes(topo, rs).some((r) => cidrContainsIp(r.prefix, flow.dstIp)));
+          const detail = missedRouteServer
+            ? `${missedRouteServer.name} in a peered VNet learned this range, but ${vnet.name}'s peering doesn't use the remote gateway or Route Server, so the route isn't programmed here.`
+            : route.source === 'Default'
+              ? 'No VNet, peering or gateway route covers this private destination.'
+              : undefined;
+          return this.block(at.id, 'Dropped: next hop is None', detail);
+        }
 
         case 'Internet': {
           if (isPrivateIp(flow.dstIp)) {
@@ -442,6 +565,12 @@ class Walker {
           return this.result(true);
         }
 
+        case 'VirtualHub': {
+          const hub = route.hubId ? topo.hubs.get(route.hubId) : undefined;
+          if (!hub) return this.block(at.id, 'Hub route without a hub');
+          return this.throughHub(hub);
+        }
+
         case 'VirtualAppliance': {
           if (route.nextHopIp === undefined) return this.block(at.id, 'User route has no next hop IP');
           const reachable = new Set([vnet.id, ...vnet.peerings.map((p) => p.remoteVnetId)]);
@@ -468,7 +597,13 @@ class Walker {
             );
           }
           if (appliance.id === at.id || visitedAppliances.has(appliance.id)) {
-            return this.block(appliance.id, `Routing loop through ${appliance.name}`);
+            return this.block(
+              appliance.id,
+              `Routing loop through ${appliance.name}`,
+              route.bgpPeerId === appliance.id
+                ? `${appliance.name} receives the route it advertised through Route Server, so its own subnet sends the traffic back to it. Add a UDR on the NVA subnet (for example 0.0.0.0/0 → Internet) to break the loop.`
+                : undefined
+            );
           }
           if (appliance.vnetId !== vnet.id && forwardedByAppliance) {
             const peering = vnet.peerings.find((p) => p.remoteVnetId === appliance.vnetId);
@@ -518,6 +653,19 @@ class Walker {
           if (appliance.kind === 'nva' && !this.egressFilter(appliance)) {
             return this.block(this.blockedAt, `Blocked leaving ${appliance.name}`);
           }
+          const owned = appliance.bgpPrefixes.find((p) => p.prefix > 0 && cidrContainsIp(p, flow.dstIp));
+          if (appliance.kind === 'nva' && owned) {
+            const site = [...topo.endpoints.values()].find((e) => e.kind === 'onPremises' && e.prefixes.some((p) => cidrContainsIp(p, flow.dstIp)));
+            if (site) this.visit(site.id);
+            this.hops.push({
+              nodeId: site?.id ?? appliance.id,
+              status: 'ok',
+              title: `${appliance.name} carries it over its own tunnel${site ? ` to ${site.name}` : ''}`,
+              detail: `It advertises ${owned.text}, so it owns the path beyond Azure.`,
+            });
+            this.deliveredTo = site?.id ?? appliance.id;
+            return this.result(true);
+          }
           at = appliance;
           forwardedByAppliance = true;
           break;
@@ -558,6 +706,25 @@ function replyPath(topo: Topology, walker: Walker, source: TEndpoint, destinatio
 
 export function traceFlow(topo: Topology, request: TraceRequest): TraceResult {
   const source = topo.endpoints.get(request.sourceId);
+  if (source && request.destinationName !== undefined) {
+    const answer = resolveName(topo, source, request.destinationName);
+    if (answer.error || answer.ip === undefined) {
+      const hops: Hop[] = [...answer.hops, { nodeId: source.id, status: 'blocked', title: answer.error?.title ?? 'Name not resolved', detail: answer.error?.detail }];
+      return {
+        verdict: 'blocked',
+        headline: answer.error?.title ?? 'Name not resolved',
+        forward: { hops, nodeIds: [source.id], delivered: false, blockedAt: source.id, statefulAppliances: [] },
+        notes: [],
+      };
+    }
+    const owner = findAnyEndpointByIp(topo, answer.ip);
+    if (!owner) {
+      return { verdict: 'blocked', headline: `${request.destinationName} resolves to ${formatIp(answer.ip)}, which nothing on the canvas owns`, notes: answer.hops };
+    }
+    const result = traceFlow(topo, { ...request, destinationName: undefined, destinationId: owner.id });
+    if (result.forward) result.forward = { ...result.forward, hops: [...answer.hops, ...result.forward.hops] };
+    return result;
+  }
   const destination = topo.endpoints.get(request.destinationId);
   if (!source || !destination) return { verdict: 'invalid', headline: 'Pick a source and a destination.', notes: [] };
   if (source.id === destination.id) return { verdict: 'invalid', headline: 'Source and destination are the same resource.', notes: [] };

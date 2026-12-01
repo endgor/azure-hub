@@ -11,6 +11,13 @@ import type {
   GatewayData,
   InternetData,
   AppGatewayData,
+  DnsLinkData,
+  DnsRecord,
+  EdgeKind,
+  HubSiteData,
+  PrivateDnsZoneData,
+  RouteServerData,
+  VwanHubData,
   LbRule,
   Listener,
   LoadBalancerData,
@@ -411,6 +418,26 @@ function ListenersEditor({ listeners, onChange }: { listeners: Listener[]; onCha
   );
 }
 
+function RecordsEditor({ records, onChange }: { records: DnsRecord[]; onChange: (records: DnsRecord[]) => void }) {
+  const update = (id: string, patch: Partial<DnsRecord>) => onChange(records.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  return (
+    <div className="space-y-2">
+      {records.map((record) => (
+        <div key={record.id} className="flex gap-2">
+          <input className={compactInputClass} value={record.name} placeholder="app" onChange={(e) => update(record.id, { name: e.target.value })} />
+          <input className={cx(compactInputClass, 'tabular-nums')} value={record.ip} placeholder="10.0.1.4" onChange={(e) => update(record.id, { ip: e.target.value })} />
+          <button type="button" aria-label="Remove record" onClick={() => onChange(records.filter((r) => r.id !== record.id))} className="rounded-lg px-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-500">
+            <TrashIcon />
+          </button>
+        </div>
+      ))}
+      <Button variant="ghost" className="px-2 py-1 text-[12px]" onClick={() => onChange([...records, { id: newId('record'), name: '', ip: '' }])}>
+        <PlusIcon /> Record
+      </Button>
+    </div>
+  );
+}
+
 const NEXT_HOPS: NextHopType[] = ['VirtualAppliance', 'VirtualNetworkGateway', 'VnetLocal', 'Internet', 'None'];
 
 function RoutesEditor({ routes, onChange, applianceIps }: { routes: UserRoute[]; onChange: (routes: UserRoute[]) => void; applianceIps: { ip: string; name: string }[] }) {
@@ -526,7 +553,7 @@ function AttachmentList({
   nodes: FlowNode[];
   edges: FlowEdge[];
   actions: InspectActions;
-  kind?: 'association' | 'backend';
+  kind?: EdgeKind;
   empty?: string;
 }) {
   const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -551,7 +578,7 @@ function AttachmentList({
               {String(other.data.name)}
             </button>
             <button type="button" onClick={() => actions.removeEdge(edge.id)} className="text-[12px] font-semibold text-slate-400 hover:text-rose-500">
-              {kind === 'backend' ? 'Remove' : 'Detach'}
+              {kind === 'association' ? 'Detach' : kind === 'dnsLink' ? 'Unlink' : 'Remove'}
             </button>
           </div>
         );
@@ -587,7 +614,17 @@ export function InspectPanel({ node, edge, nodes, edges, ...actions }: Props) {
                   ? 'ExpressRoute connection'
                   : edge.type === 'backend'
                     ? 'Backend pool member'
-                    : 'Association'}
+                    : edge.type === 'bgp'
+                      ? 'BGP peering'
+                      : edge.type === 'dnsLink'
+                        ? 'DNS zone link'
+                        : edge.type === 'zoneGroup'
+                          ? 'DNS zone group'
+                          : edge.type === 'hubConnection'
+                            ? 'Hub connection'
+                            : edge.type === 'hubSite'
+                              ? 'Branch connection'
+                              : 'Association'}
           </p>
           <h2 className="mt-1 text-[16px] font-bold text-slate-800">{names}</h2>
         </div>
@@ -610,6 +647,44 @@ export function InspectPanel({ node, edge, nodes, edges, ...actions }: Props) {
                 <option value="target">{String(target?.data.name)} shares its gateway</option>
               </select>
             </Field>
+          </Section>
+        )}
+        {edge.type === 'dnsLink' && (
+          <Section title="Virtual network link">
+            <Toggle
+              checked={(edge.data as unknown as DnsLinkData).autoRegistration}
+              onChange={(value) => actions.updateEdge(edge.id, { autoRegistration: value })}
+              label="Autoregistration"
+              description="Create A records for the VNet's VMs automatically. A VNet can have only one registration zone."
+            />
+            <p className="text-[12px] leading-snug text-slate-400">Only linked VNets can resolve the zone. Links don’t carry over VNet peerings.</p>
+          </Section>
+        )}
+        {edge.type === 'hubSite' && (
+          <Section title="Branch connection">
+            <Field label="Type">
+              <select
+                className={inputClass}
+                value={(edge.data as unknown as HubSiteData).type}
+                onChange={(e) => actions.updateEdge(edge.id, { type: e.target.value })}
+              >
+                <option value="vpn">Site-to-site VPN</option>
+                <option value="expressroute">ExpressRoute</option>
+              </select>
+            </Field>
+            <p className="text-[12px] leading-snug text-slate-400">The hub hosts the VPN or ExpressRoute gateway; the branch learns every connected VNet and hub.</p>
+          </Section>
+        )}
+        {edge.type === 'bgp' && (
+          <Section title="BGP peering">
+            <p className="text-[12px] leading-snug text-slate-400">Route Server (ASN 65515) and the NVA exchange routes. Set the NVA’s ASN and the prefixes it advertises on the NVA itself.</p>
+          </Section>
+        )}
+        {edge.type === 'hubConnection' && (
+          <Section title="Hub virtual network connection">
+            <p className="text-[12px] leading-snug text-slate-400">
+              Associated with and propagating to the hub’s Default route table, so this VNet reaches every other connection (any-to-any). A connected VNet can’t have its own gateway or Route Server.
+            </p>
           </Section>
         )}
         {(edge.type === 'vpn' || edge.type === 'expressroute') && (
@@ -661,7 +736,123 @@ export function InspectPanel({ node, edge, nodes, edges, ...actions }: Props) {
               ))}
             </select>
           </Field>
+          <Field label="Private DNS zones">
+            <AttachmentList nodeId={node.id} nodes={nodes} edges={edges} actions={actions} kind="dnsLink" empty="No linked zones. Names resolve through Azure-provided DNS only." />
+          </Field>
+          <Field label="Virtual WAN">
+            <AttachmentList nodeId={node.id} nodes={nodes} edges={edges} actions={actions} kind="hubConnection" empty="Not connected to a Virtual WAN hub." />
+          </Field>
         </Section>
+      );
+      break;
+    }
+    case 'routeServer': {
+      const d = dataOf<'routeServer'>(node) as RouteServerData;
+      body = (
+        <>
+          <Section title="Route Server">
+            <p className="text-[12px] leading-snug text-slate-500">
+              ASN 65515. Learns routes from its BGP peers and programs them into every subnet of this VNet and of peered VNets that use the remote gateway or Route Server. It never forwards traffic. VNet and peering routes always win over learned routes.
+            </p>
+            <Toggle
+              checked={d.branchToBranch}
+              onChange={(branchToBranch) => set({ branchToBranch })}
+              label="Branch-to-branch"
+              description="Exchange routes with VPN/ExpressRoute gateways in this VNet, so on-premises learns the NVA prefixes."
+            />
+          </Section>
+          <Section title="BGP peers">
+            <AttachmentList nodeId={node.id} nodes={nodes} edges={edges} actions={actions} kind="bgp" empty="No peers. Hover the Route Server and click + to peer with an NVA (up to 16)." />
+          </Section>
+        </>
+      );
+      break;
+    }
+    case 'privateDnsZone': {
+      const d = dataOf<'privateDnsZone'>(node) as PrivateDnsZoneData;
+      body = (
+        <>
+          <Section title="Zone">
+            <Field label="Zone name" hint="Private endpoints use privatelink zones, e.g. privatelink.blob.core.windows.net.">
+              <input className={inputClass} value={d.zoneName} onChange={(e) => set({ zoneName: e.target.value })} />
+            </Field>
+            <Toggle
+              checked={d.fallbackToInternet}
+              onChange={(fallbackToInternet) => set({ fallbackToInternet })}
+              label="Fallback to internet"
+              description="When the zone has no record, resolve publicly instead of returning NXDOMAIN."
+            />
+          </Section>
+          <Section title="A records">
+            <RecordsEditor records={d.records} onChange={(records) => set({ records })} />
+            <p className="text-[12px] leading-snug text-slate-400">Autoregistered VMs and private endpoint zone groups add records automatically.</p>
+          </Section>
+          <Section title="Linked virtual networks">
+            <AttachmentList nodeId={node.id} nodes={nodes} edges={edges} actions={actions} kind="dnsLink" empty="Not linked. Hover the zone and click + to link a VNet." />
+          </Section>
+          <Section title="Private endpoints (zone groups)">
+            <AttachmentList nodeId={node.id} nodes={nodes} edges={edges} actions={actions} kind="zoneGroup" empty="None." />
+          </Section>
+        </>
+      );
+      break;
+    }
+    case 'vwanHub': {
+      const d = dataOf<'vwanHub'>(node) as VwanHubData;
+      body = (
+        <>
+          <Section title="Hub">
+            <Field label="Hub address space" hint="At least /24 (/22 with Azure Firewall). Can't overlap connected VNets or other hubs.">
+              <input className={cx(inputClass, 'tabular-nums')} value={d.addressPrefix} onChange={(e) => set({ addressPrefix: e.target.value })} />
+            </Field>
+            <Field label="Region">
+              <select className={inputClass} value={d.region} onChange={(e) => set({ region: e.target.value })}>
+                {REGIONS.map((r) => (
+                  <option key={r}>{r}</option>
+                ))}
+              </select>
+            </Field>
+            <Toggle
+              checked={d.branchToBranch}
+              onChange={(branchToBranch) => set({ branchToBranch })}
+              label="Branch-to-branch"
+              description="Virtual WAN setting: let VPN and ExpressRoute branches reach each other through the hubs."
+            />
+            <p className="text-[12px] leading-snug text-slate-400">All hubs on the canvas are in one Standard Virtual WAN and reach each other automatically.</p>
+          </Section>
+          <Section title="Security">
+            <Toggle
+              checked={d.secured}
+              onChange={(secured) => set(secured ? { secured } : { secured, privateIntent: false, internetIntent: false })}
+              label="Secured hub (Azure Firewall)"
+            />
+            <Toggle
+              checked={d.privateIntent}
+              disabled={!d.secured}
+              onChange={(privateIntent) => set({ privateIntent })}
+              label="Routing intent: private traffic"
+              description="VNet, branch and hub-to-hub traffic goes through the firewall. Spokes get RFC1918 summary routes."
+            />
+            <Toggle
+              checked={d.internetIntent}
+              disabled={!d.secured}
+              onChange={(internetIntent) => set({ internetIntent })}
+              label="Routing intent: internet traffic"
+              description="Spokes and branches get 0.0.0.0/0 to the firewall, which SNATs to the internet."
+            />
+          </Section>
+          {d.secured && (
+            <Section title="Firewall rules">
+              <FirewallRulesEditor rules={d.firewallRules} onChange={(firewallRules) => set({ firewallRules })} />
+            </Section>
+          )}
+          <Section title="Connected virtual networks">
+            <AttachmentList nodeId={node.id} nodes={nodes} edges={edges} actions={actions} kind="hubConnection" empty="None. Hover the hub and click + to connect a VNet." />
+          </Section>
+          <Section title="Branches">
+            <AttachmentList nodeId={node.id} nodes={nodes} edges={edges} actions={actions} kind="hubSite" empty="None. Connect on-premises sites over VPN or ExpressRoute." />
+          </Section>
+        </>
       );
       break;
     }
@@ -787,6 +978,21 @@ export function InspectPanel({ node, edge, nodes, edges, ...actions }: Props) {
           <Section title="Backend pools">
             <AttachmentList nodeId={node.id} nodes={nodes} edges={edges} actions={actions} kind="backend" empty="Not behind a load balancer." />
           </Section>
+          <Section title="BGP (Route Server)">
+            <Field label="ASN" hint="Not 65515, 65517–65520, 8074, 8075 or 12076 (reserved by Azure).">
+              <input
+                type="number"
+                className={cx(inputClass, 'w-40 tabular-nums')}
+                value={d.bgpAsn ?? ''}
+                placeholder="65010"
+                onChange={(e) => set({ bgpAsn: e.target.value === '' ? undefined : Number(e.target.value) })}
+              />
+            </Field>
+            <Field label="Advertised prefixes" hint="Ranges the NVA can reach (for example over an SD-WAN tunnel). 0.0.0.0/0 also needs a UDR on the NVA subnet.">
+              <ListEditor values={d.bgpPrefixes ?? []} onChange={(bgpPrefixes) => set({ bgpPrefixes })} placeholder="192.168.0.0/16" addLabel="Prefix" />
+            </Field>
+            <AttachmentList nodeId={node.id} nodes={nodes} edges={edges} actions={actions} kind="bgp" empty="Not peered with a Route Server." />
+          </Section>
         </>
       );
       break;
@@ -824,6 +1030,9 @@ export function InspectPanel({ node, edge, nodes, edges, ...actions }: Props) {
           <Field label="Target service">
             <input className={inputClass} value={d.target} onChange={(e) => set({ target: e.target.value })} />
           </Field>
+          <Field label="Service name (FQDN)" hint="Public DNS CNAMEs this to <name>.privatelink.<suffix>. Trace it by name from the Simulate tab.">
+            <input className={inputClass} value={d.fqdn ?? ''} placeholder="mystorage.blob.core.windows.net" onChange={(e) => set({ fqdn: e.target.value })} />
+          </Field>
           <IpField value={d.privateIp} onChange={(privateIp) => set({ privateIp })} onAuto={() => actions.autoIp(node.id)} />
           <Toggle
             checked={d.networkPolicies}
@@ -831,6 +1040,9 @@ export function InspectPanel({ node, edge, nodes, edges, ...actions }: Props) {
             label="Network policies"
             description="When off (the default), subnet NSG rules are not enforced on the endpoint."
           />
+          <Field label="DNS zone groups">
+            <AttachmentList nodeId={node.id} nodes={nodes} edges={edges} actions={actions} kind="zoneGroup" empty="None. Link it to a privatelink DNS zone so its A record is created." />
+          </Field>
         </Section>
       );
       break;

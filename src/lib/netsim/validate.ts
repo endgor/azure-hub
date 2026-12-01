@@ -1,8 +1,11 @@
 import { CATALOG } from './catalog';
 import { cidrContainsCidr, cidrContainsIp, cidrsOverlap, formatIp, hasHostBits, isReservedAzureIp, parseCidr, parseIp } from './ip';
+import { isValidPeerAsn, RESERVED_ASNS } from './routes';
 import { portMatches } from './rules';
 import type { Topology } from './topology';
 import type { Design, DesignNode } from './types';
+
+const RFC1918_RANGES = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'].map((text) => parseCidr(text)!);
 
 export type Severity = 'error' | 'warning' | 'info';
 
@@ -77,11 +80,11 @@ export function validateDesign(design: Design, topo: Topology): Issue[] {
       if (vnet.id < remote.id && vnet.spaces.some((a) => remote.spaces.some((b) => cidrsOverlap(a, b)))) {
         add('error', peering.edgeId, `${vnet.name} and ${remote.name} have overlapping address spaces`, 'Azure refuses to peer VNets whose address spaces overlap.');
       }
-      if (peering.usesRemoteGateway && remote.gatewayIds.length === 0) {
-        add('error', peering.edgeId, `${vnet.name} uses ${remote.name}'s gateway, but it has none`);
+      if (peering.usesRemoteGateway && remote.gatewayIds.length === 0 && !remote.routeServerId) {
+        add('error', peering.edgeId, `${vnet.name} uses ${remote.name}'s gateway or Route Server, but it has neither`);
       }
-      if (peering.usesRemoteGateway && vnet.gatewayIds.length > 0) {
-        add('error', peering.edgeId, `${vnet.name} has its own gateway and cannot use a remote gateway`);
+      if (peering.usesRemoteGateway && (vnet.gatewayIds.length > 0 || vnet.routeServerId)) {
+        add('error', peering.edgeId, `${vnet.name} has its own gateway or Route Server and cannot use a remote one`);
       }
     }
   }
@@ -159,6 +162,92 @@ export function validateDesign(design: Design, topo: Topology): Issue[] {
     }
   }
 
+  /* ---------- Route Server ---------- */
+  const routeServersPerVnet = new Map<string, number>();
+  for (const rs of topo.routeServers.values()) {
+    if (rs.vnetId) routeServersPerVnet.set(rs.vnetId, (routeServersPerVnet.get(rs.vnetId) ?? 0) + 1);
+    const subnet = rs.subnetId ? topo.subnets.get(rs.subnetId) : undefined;
+    if (subnet?.cidr && subnet.cidr.prefix > 26) add('error', subnet.id, `${subnet.name} must be /26 or larger`, 'Route Server needs a /26 RouteServerSubnet.');
+    if (subnet?.nsgId) add('error', subnet.id, 'NSGs are not supported on RouteServerSubnet');
+    if (subnet?.routeTableId) add('error', subnet.id, 'Route tables (UDRs) are not supported on RouteServerSubnet');
+    if (rs.peerIds.length > 16) add('error', rs.id, `${rs.name} has more than 16 BGP peers`);
+    if (rs.peerIds.length === 0) add('info', rs.id, `${rs.name} has no BGP peers`, 'Link it to an NVA that speaks BGP.');
+    const reachable = new Set([rs.vnetId, ...(rs.vnetId ? topo.vnets.get(rs.vnetId)!.peerings.map((p) => p.remoteVnetId) : [])]);
+    for (const peerId of rs.peerIds) {
+      const nva = topo.endpoints.get(peerId)!;
+      if (nva.bgpAsn === undefined) add('warning', nva.id, `${nva.name} has no BGP ASN`, `${rs.name} ignores its routes until an ASN is set.`);
+      else if (!isValidPeerAsn(nva.bgpAsn)) {
+        add('error', nva.id, `${nva.name} uses ASN ${nva.bgpAsn}, which Azure reserves`, `Reserved: ${RESERVED_ASNS.join(', ')}. ${rs.name} drops its routes.`);
+      }
+      if (!reachable.has(nva.vnetId)) add('error', nva.id, `${nva.name} must be in ${rs.name}'s VNet or a peered VNet to peer over BGP`);
+      if (nva.bgpPrefixes.length === 0) add('info', nva.id, `${nva.name} advertises no prefixes`);
+      if (nva.bgpPrefixes.some((p) => p.prefix === 0)) {
+        const nvaSubnet = nva.subnetId ? topo.subnets.get(nva.subnetId) : undefined;
+        const table = nvaSubnet?.routeTableId ? topo.routeTables.get(nvaSubnet.routeTableId) : undefined;
+        const breaksLoop = table?.routes.some((route) => route.prefix.trim() === '0.0.0.0/0' && route.nextHopType === 'Internet') || table?.propagateGatewayRoutes === false;
+        if (!breaksLoop) {
+          add('warning', nva.id, `${nva.name} advertises 0.0.0.0/0 and will loop its own internet traffic`, 'Its subnet learns the default route back. Add a UDR 0.0.0.0/0 → Internet on the NVA subnet.');
+        }
+      }
+    }
+  }
+  for (const [vnetId, count] of routeServersPerVnet) if (count > 1) add('error', vnetId, `${topo.vnets.get(vnetId)!.name} can have only one Route Server`);
+
+  /* ---------- Private DNS ---------- */
+  for (const zone of topo.dnsZones.values()) {
+    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(zone.zoneName)) add('error', zone.id, `"${zone.zoneName}" is not a valid zone name`);
+    if (zone.links.length === 0) add('info', zone.id, `${zone.name} is not linked to any virtual network`, 'Only linked VNets can resolve its records.');
+    for (const record of zone.records) if (record.ip === null) add('error', zone.id, `${zone.name}: record "${record.name}" has an invalid IP`);
+    for (const id of zone.endpointIds) {
+      const pe = topo.endpoints.get(id)!;
+      if (!zone.zoneName.startsWith('privatelink.')) add('warning', zone.id, `${pe.name}'s zone group uses ${zone.zoneName}`, 'Private endpoints register in privatelink.* zones.');
+      if (!pe.fqdn) add('warning', pe.id, `${pe.name} has no service name (FQDN)`, 'Set it so DNS can map the name to the private endpoint.');
+      else {
+        const [, ...rest] = pe.fqdn.split('.');
+        const expected = `privatelink.${rest.join('.')}`;
+        if (zone.zoneName.startsWith('privatelink.') && zone.zoneName !== expected) {
+          add('warning', zone.id, `${pe.name} expects the zone ${expected}`, `It is in a zone group with ${zone.zoneName}.`);
+        }
+      }
+    }
+  }
+  for (const vnet of topo.vnets.values()) {
+    if (vnet.dnsLinks.filter((link) => link.autoRegistration).length > 1) {
+      add('error', vnet.id, `${vnet.name} has autoregistration on more than one private DNS zone`, 'A virtual network can have only one registration zone.');
+    }
+  }
+
+  /* ---------- Virtual WAN ---------- */
+  const hubs = [...topo.hubs.values()];
+  for (const hub of hubs) {
+    const data = topo.nodesById.get(hub.id)!.data as { privateIntent: boolean; internetIntent: boolean; secured: boolean };
+    if (!hub.prefix) add('error', hub.id, `${hub.name} needs a valid address prefix`);
+    else {
+      if (hub.prefix.prefix > 24) add('error', hub.id, `${hub.name} must be /24 or larger`);
+      if (hub.secured && hub.prefix.prefix > 22) add('warning', hub.id, `${hub.name} should be /22 or larger with Azure Firewall`, 'Azure Firewall needs room to scale in the hub.');
+      for (const other of hubs) {
+        if (other.id > hub.id && other.prefix && cidrsOverlap(hub.prefix, other.prefix)) add('error', hub.id, `${hub.name} and ${other.name} overlap`);
+      }
+      for (const vnetId of hub.vnetIds) {
+        if (topo.vnets.get(vnetId)!.spaces.some((space) => cidrsOverlap(space, hub.prefix!))) {
+          add('error', hub.id, `${hub.name} overlaps ${topo.vnets.get(vnetId)!.name}`);
+        }
+      }
+    }
+    if ((data.privateIntent || data.internetIntent) && !data.secured) {
+      add('error', hub.id, `${hub.name}: routing intent needs a secured hub`, 'Deploy Azure Firewall in the hub (turn on "Secured hub").');
+    }
+    for (const vnetId of hub.vnetIds) {
+      const vnet = topo.vnets.get(vnetId)!;
+      if (vnet.gatewayIds.length > 0) add('error', vnet.id, `${vnet.name} is connected to ${hub.name} and can't have its own VPN/ExpressRoute gateway`);
+      if (vnet.routeServerId) add('error', vnet.id, `${vnet.name} is connected to ${hub.name} and can't have a Route Server`);
+      if (hub.privateIntent && vnet.spaces.some((space) => !RFC1918_RANGES.some((range) => cidrContainsCidr(range, space)))) {
+        add('warning', vnet.id, `${vnet.name} uses non-RFC1918 space`, `Add it to ${hub.name}'s private traffic prefixes; the simulator only sends RFC1918 through the firewall.`);
+      }
+    }
+    if (hub.vnetIds.length === 0 && hub.siteIds.length === 0) add('info', hub.id, `${hub.name} has no connections`);
+  }
+
   for (const endpoint of topo.endpoints.values()) {
     if (endpoint.kind === 'loadBalancer') {
       const rules = endpoint.lbRules ?? [];
@@ -203,7 +292,10 @@ export function validateDesign(design: Design, topo: Topology): Issue[] {
         }
       }
     }
-    if (endpoint.kind === 'onPremises' && endpoint.connections.length === 0) {
+    const viaNva = [...topo.endpoints.values()].some(
+      (nva) => nva.kind === 'nva' && endpoint.ip !== null && nva.bgpPrefixes.some((p) => p.prefix > 0 && cidrContainsIp(p, endpoint.ip as number))
+    );
+    if (endpoint.kind === 'onPremises' && endpoint.connections.length === 0 && endpoint.hubIds.length === 0 && !viaNva) {
       add('info', endpoint.id, `${endpoint.name} is not connected`, 'Connect it to a VPN or ExpressRoute gateway.');
     }
   }

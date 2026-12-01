@@ -41,19 +41,22 @@ export function Toggle({
   onChange,
   label,
   description,
+  disabled,
 }: {
   checked: boolean;
   onChange: (value: boolean) => void;
   label: string;
   description?: string;
+  disabled?: boolean;
 }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
-      className="flex w-full items-start gap-3 rounded-xl px-1 py-1.5 text-left"
+      className="flex w-full items-start gap-3 rounded-xl px-1 py-1.5 text-left disabled:cursor-not-allowed disabled:opacity-45"
     >
       <span
         className={cx(

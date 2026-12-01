@@ -38,6 +38,11 @@ const STYLE = {
   expressroute: { stroke: '#f97316', strokeWidth: 3.5 },
   association: { stroke: '#94a3b8', strokeWidth: 1.5, strokeDasharray: '2 5', strokeLinecap: 'round' as const },
   backend: { stroke: '#2dd4bf', strokeWidth: 1.75, strokeDasharray: '6 4', strokeLinecap: 'round' as const },
+  bgp: { stroke: '#c084fc', strokeWidth: 1.75, strokeDasharray: '1 5', strokeLinecap: 'round' as const },
+  dnsLink: { stroke: '#64748b', strokeWidth: 1.5, strokeDasharray: '8 4', strokeLinecap: 'round' as const },
+  zoneGroup: { stroke: '#94a3b8', strokeWidth: 1.25, strokeDasharray: '1 4', strokeLinecap: 'round' as const },
+  hubConnection: { stroke: '#38bdf8', strokeWidth: 2.25 },
+  hubSite: { stroke: '#f59e0b', strokeWidth: 2.25, strokeDasharray: '7 5' },
 };
 
 export const FloatingEdge = memo(function FloatingEdge({ id, source, target, type, data, selected }: EdgeProps<FlowEdge>) {
@@ -46,7 +51,8 @@ export const FloatingEdge = memo(function FloatingEdge({ id, source, target, typ
   const { hoveredEdgeId, setHoveredEdge, removeEdge } = useSim();
   if (!sourceNode || !targetNode) return null;
   const showControls = selected || hoveredEdgeId === id;
-  const removeLabel = type === 'association' ? 'Detach' : type === 'backend' ? 'Remove from backend pool' : 'Remove connection';
+  const removeLabel =
+    type === 'association' || type === 'zoneGroup' ? 'Detach' : type === 'backend' ? 'Remove from backend pool' : 'Remove connection';
   const removeButton = (
     <button
       type="button"
@@ -87,6 +93,10 @@ export const FloatingEdge = memo(function FloatingEdge({ id, source, target, typ
     label = peering?.gatewayTransit && peering.gatewayTransit !== 'none' ? 'Peering · gateway transit' : 'Peering';
   } else if (kind === 'vpn') label = disabled ? 'VPN (off)' : 'Site-to-site VPN';
   else if (kind === 'expressroute') label = disabled ? 'ExpressRoute (off)' : 'ExpressRoute';
+  else if (kind === 'bgp') label = 'BGP';
+  else if (kind === 'dnsLink') label = (data as { autoRegistration?: boolean })?.autoRegistration ? 'DNS link · autoregistration' : 'DNS link';
+  else if (kind === 'hubConnection') label = 'Hub connection';
+  else if (kind === 'hubSite') label = (data as { type?: string })?.type === 'expressroute' ? 'ExpressRoute' : 'Site-to-site VPN';
 
   return (
     <>
@@ -114,7 +124,7 @@ export const FloatingEdge = memo(function FloatingEdge({ id, source, target, typ
             className="nodrag nopan absolute flex items-center gap-1 rounded-full border border-slate-200 bg-white py-0.5 pl-2 pr-0.5 text-[10.5px] font-semibold text-slate-500 shadow-sm"
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`, pointerEvents: 'all' }}
           >
-            {kind === 'backend' ? 'Backend pool' : 'Detach'}
+            {kind === 'backend' ? 'Backend pool' : kind === 'zoneGroup' ? 'Zone group' : 'Detach'}
             {removeButton}
           </div>
         </EdgeLabelRenderer>
@@ -129,4 +139,9 @@ export const EDGE_TYPES = {
   expressroute: FloatingEdge,
   association: FloatingEdge,
   backend: FloatingEdge,
+  bgp: FloatingEdge,
+  dnsLink: FloatingEdge,
+  zoneGroup: FloatingEdge,
+  hubConnection: FloatingEdge,
+  hubSite: FloatingEdge,
 };

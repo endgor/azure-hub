@@ -20,6 +20,9 @@ export type ResourceKind =
   | 'privateEndpoint'
   | 'loadBalancer'
   | 'appGateway'
+  | 'routeServer'
+  | 'privateDnsZone'
+  | 'vwanHub'
   | 'nsg'
   | 'routeTable'
   | 'natGateway'
@@ -129,6 +132,10 @@ export interface NvaData extends Base {
   /** Stateful appliances drop asymmetric return traffic. */
   stateful: boolean;
   publicIp: boolean;
+  /** BGP ASN used when peering with a Route Server. */
+  bgpAsn?: number;
+  /** Prefixes the NVA advertises over BGP (it can reach them, e.g. over an SD-WAN tunnel). */
+  bgpPrefixes?: string[];
 }
 
 export interface GatewayData extends Base {
@@ -143,6 +150,8 @@ export interface PrivateEndpointData extends Base {
   privateIp: string;
   /** What the endpoint fronts, e.g. "Storage account (blob)". */
   target: string;
+  /** The service's public name, e.g. `stshop.blob.core.windows.net`. */
+  fqdn?: string;
   /** Private endpoint network policies: when disabled, NSGs and UDRs are not applied to it. */
   networkPolicies: boolean;
 }
@@ -166,6 +175,41 @@ export interface AppGatewayData extends Base {
   listeners: Listener[];
   backendPort: number;
   waf: boolean;
+}
+
+/** Azure Route Server: BGP route reflector for NVAs. Never forwards traffic itself. */
+export interface RouteServerData extends Base {
+  /** Exchange routes with VPN/ExpressRoute gateways in the same VNet ("branch-to-branch"). */
+  branchToBranch: boolean;
+}
+
+export interface DnsRecord {
+  id: string;
+  /** Relative name, e.g. `app` or `stshop`. */
+  name: string;
+  ip: string;
+}
+
+export interface PrivateDnsZoneData extends Base {
+  zoneName: string;
+  records: DnsRecord[];
+  /** Fall back to public DNS when the zone has no record (NxDomainRedirect). */
+  fallbackToInternet: boolean;
+}
+
+/** Virtual WAN hub (Standard). All hubs on the canvas belong to one Virtual WAN. */
+export interface VwanHubData extends Base {
+  addressPrefix: string;
+  region: string;
+  /** Secured hub: Azure Firewall deployed in the hub. */
+  secured: boolean;
+  firewallRules: FirewallRule[];
+  /** Routing intent: send private (RFC1918) traffic through the hub firewall. */
+  privateIntent: boolean;
+  /** Routing intent: send internet traffic through the hub firewall. */
+  internetIntent: boolean;
+  /** Virtual WAN setting: allow branch-to-branch traffic. */
+  branchToBranch: boolean;
 }
 
 export interface NsgData extends Base {
@@ -202,6 +246,9 @@ export interface DataByKind {
   privateEndpoint: PrivateEndpointData;
   loadBalancer: LoadBalancerData;
   appGateway: AppGatewayData;
+  routeServer: RouteServerData;
+  privateDnsZone: PrivateDnsZoneData;
+  vwanHub: VwanHubData;
   nsg: NsgData;
   routeTable: RouteTableData;
   natGateway: NatGatewayData;
@@ -221,7 +268,25 @@ export interface DesignNode<K extends ResourceKind = ResourceKind> {
   data: DataByKind[K];
 }
 
-export type EdgeKind = 'peering' | 'vpn' | 'expressroute' | 'association' | 'backend';
+export type EdgeKind =
+  | 'peering'
+  | 'vpn'
+  | 'expressroute'
+  | 'association'
+  | 'backend'
+  | 'bgp'
+  | 'dnsLink'
+  | 'zoneGroup'
+  | 'hubConnection'
+  | 'hubSite';
+
+export interface DnsLinkData {
+  autoRegistration: boolean;
+}
+
+export interface HubSiteData {
+  type: 'vpn' | 'expressroute';
+}
 
 export interface PeeringData {
   allowForwardedTraffic: boolean;
@@ -241,6 +306,11 @@ export interface EdgeDataByKind {
   expressroute: ConnectionData;
   association: AssociationData;
   backend: AssociationData;
+  bgp: AssociationData;
+  dnsLink: DnsLinkData;
+  zoneGroup: AssociationData;
+  hubConnection: AssociationData;
+  hubSite: HubSiteData;
 }
 
 export interface DesignEdge<K extends EdgeKind = EdgeKind> {

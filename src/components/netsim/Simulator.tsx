@@ -33,6 +33,7 @@ import { EXAMPLES, getExample, type SuggestedTrace } from '@/lib/netsim/examples
 import { cidrContainsIp, cidrsOverlap, parseCidr, parseIp } from '@/lib/netsim/ip';
 import { deleteSaved, isDesign, listSaved, loadDraft, saveDraft, upsertSaved, type SavedDesign } from '@/lib/netsim/storage';
 import { buildTopology } from '@/lib/netsim/topology';
+import { knownNames } from '@/lib/netsim/dns';
 import { linkTargets } from '@/lib/netsim/links';
 import { traceFlow, type TraceRequest } from '@/lib/netsim/trace';
 import type { ColorId, Design, EdgeKind, ResourceKind } from '@/lib/netsim/types';
@@ -197,6 +198,11 @@ const EDGE_VERB: Record<EdgeKind, string> = {
   vpn: 'Disconnect VPN to',
   expressroute: 'Disconnect ExpressRoute to',
   backend: 'Remove from backend pool:',
+  bgp: 'Remove BGP peering with',
+  dnsLink: 'Unlink DNS zone from',
+  zoneGroup: 'Remove zone group with',
+  hubConnection: 'Disconnect hub from',
+  hubSite: 'Disconnect hub from',
 };
 
 function CanvasMenu({
@@ -254,9 +260,10 @@ function CanvasMenu({
   if (menu.edgeId) {
     const edge = edges.find((e) => e.id === menu.edgeId);
     if (!edge) return null;
-    const directed = edge.type === 'association' || edge.type === 'backend';
+    const directed = edge.type !== 'peering' && edge.type !== 'vpn' && edge.type !== 'expressroute';
+    const hasSettings = ['peering', 'vpn', 'expressroute', 'dnsLink', 'hubSite'].includes(edge.type as string);
     title = directed ? `${nameOf(edge.source)} → ${nameOf(edge.target)}` : `${nameOf(edge.source)} ↔ ${nameOf(edge.target)}`;
-    if (!directed) items.push({ label: 'Edit settings', action: onSettings });
+    if (hasSettings) items.push({ label: 'Edit settings', action: onSettings });
     items.push({
       label: edge.type === 'association' ? 'Detach' : edge.type === 'backend' ? 'Remove from backend pool' : 'Remove connection',
       action: () => onRemoveEdge(edge.id),
@@ -414,7 +421,11 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
       setSavedId(options.savedId);
       setSuggestions(options.suggestions ?? []);
       const first = options.suggestions?.[0];
-      setRequest(first ? { sourceId: first.sourceId, destinationId: first.destinationId, protocol: first.protocol, port: first.port } : EMPTY_REQUEST);
+      setRequest(
+        first
+          ? { sourceId: first.sourceId, destinationId: first.destinationId, destinationName: first.destinationName, protocol: first.protocol, port: first.port }
+          : EMPTY_REQUEST
+      );
       if (first) {
         setTab('simulate');
         setRightOpen(true);
@@ -471,8 +482,13 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
   const design = useMemo(() => toDesign(name, nodes, edges), [key, name]);
   const topo = useMemo(() => buildTopology(design), [design]);
   const issues = useMemo(() => validateDesign(design, topo), [design, topo]);
+  const dnsNames = useMemo(() => knownNames(topo), [topo]);
   const trace = useMemo(
-    () => (request.sourceId && request.destinationId && topo.endpoints.has(request.sourceId) && topo.endpoints.has(request.destinationId) ? traceFlow(topo, request) : null),
+    () => {
+      if (!request.sourceId || !topo.endpoints.has(request.sourceId)) return null;
+      if (request.destinationName !== undefined) return request.destinationName.trim() ? traceFlow(topo, request) : null;
+      return request.destinationId && topo.endpoints.has(request.destinationId) ? traceFlow(topo, request) : null;
+    },
     [topo, request]
   );
 
@@ -482,7 +498,8 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
     for (const id of trace.ret?.nodeIds ?? []) marks.set(id, 'return');
     for (const id of trace.forward?.nodeIds ?? []) marks.set(id, 'path');
     marks.set(request.sourceId, 'source');
-    marks.set(request.destinationId, 'destination');
+    const destinationId = request.destinationName !== undefined ? trace.forward?.nodeIds.at(-1) : request.destinationId;
+    if (destinationId && destinationId !== request.sourceId) marks.set(destinationId, 'destination');
     for (const id of [trace.forward?.blockedAt, trace.ret?.blockedAt, ...trace.notes.filter((n) => n.status === 'blocked').map((n) => n.nodeId)]) {
       if (id) marks.set(id, 'blocked');
     }
@@ -849,6 +866,11 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
         expressroute: { enabled: true },
         association: {},
         backend: {},
+        bgp: {},
+        dnsLink: { autoRegistration: false },
+        zoneGroup: {},
+        hubConnection: {},
+        hubSite: { type: 'vpn' },
       };
       record();
       const edge: FlowEdge = {
@@ -857,7 +879,7 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
         source: from.id,
         target: to.id,
         data: defaults[inferred.kind],
-        zIndex: inferred.kind === 'association' || inferred.kind === 'backend' ? 3 : 4,
+        zIndex: ['association', 'backend', 'zoneGroup', 'dnsLink', 'bgp'].includes(inferred.kind) ? 3 : 4,
       };
       setEdges((current) => {
         let next = current;
@@ -871,6 +893,9 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
       });
       if (inferred.kind === 'peering') toast('Peered. Select the link to set forwarding and gateway transit.', 'success');
       if (inferred.kind === 'backend') toast(`Added ${String(to.data.name)} to ${String(from.data.name)}’s backend pool.`, 'success');
+      if (inferred.kind === 'bgp') toast(`${String(from.data.name)} now peers with ${String(to.data.name)}. Set the NVA’s ASN and prefixes.`, 'success');
+      if (inferred.kind === 'dnsLink') toast(`Linked ${String(from.data.name)} to ${String(to.data.name)}. Select the link to turn on autoregistration.`, 'success');
+      if (inferred.kind === 'hubConnection') toast(`${String(to.data.name)} is connected to ${String(from.data.name)}.`, 'success');
     },
     [record, toast]
   );
@@ -1523,7 +1548,15 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
                   />
                 )}
                 {tab === 'simulate' && (
-                  <SimulatePanel nodes={nodes} request={request} onChange={setRequest} result={trace} suggestions={suggestions} onSelectNode={selectNode} />
+                  <SimulatePanel
+                    nodes={nodes}
+                    request={request}
+                    onChange={setRequest}
+                    result={trace}
+                    suggestions={suggestions}
+                    onSelectNode={selectNode}
+                    names={dnsNames}
+                  />
                 )}
                 {tab === 'routes' && <RoutesPanel topo={topo} selected={selectedNode} onSelectNode={selectNode} />}
                 {tab === 'issues' && <IssuesPanel issues={issues} onSelectNode={selectNode} />}

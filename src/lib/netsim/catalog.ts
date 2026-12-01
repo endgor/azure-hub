@@ -190,6 +190,49 @@ export const CATALOG: { [K in ResourceKind]: CatalogEntry<K> } = {
     }),
     size: RESOURCE_SIZE,
   },
+  routeServer: {
+    kind: 'routeServer',
+    label: 'Route Server',
+    category: 'routing',
+    icon: ICON('route-server'),
+    description: 'Learns routes from NVAs over BGP and programs them into the VNet. Never forwards traffic.',
+    keywords: ['route server', 'ars', 'bgp', 'route reflector', 'nva', 'sd-wan'],
+    parent: 'subnet',
+    requiredSubnet: 'RouteServerSubnet',
+    namePrefix: 'rs',
+    defaults: () => ({ branchToBranch: false }),
+    size: RESOURCE_SIZE,
+  },
+  privateDnsZone: {
+    kind: 'privateDnsZone',
+    label: 'Private DNS zone',
+    category: 'networking',
+    icon: ICON('dns-zone'),
+    description: 'Private names for linked VNets. Private endpoints use privatelink.* zones.',
+    keywords: ['dns', 'private dns', 'zone', 'privatelink', 'name resolution', 'a record', 'autoregistration'],
+    namePrefix: 'pdz',
+    defaults: () => ({ zoneName: 'privatelink.blob.core.windows.net', records: [], fallbackToInternet: false }),
+    size: RESOURCE_SIZE,
+  },
+  vwanHub: {
+    kind: 'vwanHub',
+    label: 'Virtual WAN hub',
+    category: 'hybrid',
+    icon: ICON('vwan-hub'),
+    description: 'Managed hub with any-to-any routing between VNets, branches and other hubs.',
+    keywords: ['vwan', 'virtual wan', 'hub', 'secured hub', 'routing intent', 'transit'],
+    namePrefix: 'vhub',
+    defaults: () => ({
+      addressPrefix: '10.100.0.0/23',
+      region: 'westeurope',
+      secured: false,
+      firewallRules: [],
+      privateIntent: false,
+      internetIntent: false,
+      branchToBranch: true,
+    }),
+    size: RESOURCE_SIZE,
+  },
   nsg: {
     kind: 'nsg',
     label: 'Network security group',
@@ -247,11 +290,7 @@ export const CATALOG: { [K in ResourceKind]: CatalogEntry<K> } = {
   },
 };
 
-export const PLANNED: PlannedEntry[] = [
-  { label: 'Route Server', category: 'routing', icon: ICON('route-server'), keywords: ['ars', 'bgp', 'route server'] },
-  { label: 'Virtual WAN hub', category: 'hybrid', icon: ICON('vwan-hub'), keywords: ['vwan', 'virtual wan', 'hub'] },
-  { label: 'Private DNS zone', category: 'networking', icon: ICON('dns-zone'), keywords: ['dns', 'private dns', 'name resolution'] },
-];
+export const PLANNED: PlannedEntry[] = [];
 
 export const RESOURCE_KINDS = Object.keys(CATALOG) as ResourceKind[];
 
@@ -297,6 +336,24 @@ export function inferEdge(
   }
   if (sourceKind === 'onPremises' && gw(targetKind)) {
     return { kind: targetKind === 'vpnGateway' ? 'vpn' : 'expressroute', swap: true };
+  }
+
+  const pair = (a: ResourceKind, b: ResourceKind) =>
+    (sourceKind === a && targetKind === b) || (sourceKind === b && targetKind === a);
+  const canonical = (kind: EdgeKind, first: ResourceKind) => ({ kind, swap: sourceKind !== first });
+  if (pair('routeServer', 'nva')) return canonical('bgp', 'routeServer');
+  if (pair('privateDnsZone', 'vnet')) return canonical('dnsLink', 'privateDnsZone');
+  if (pair('privateDnsZone', 'privateEndpoint')) return canonical('zoneGroup', 'privateDnsZone');
+  if (pair('vwanHub', 'vnet')) return canonical('hubConnection', 'vwanHub');
+  if (pair('vwanHub', 'onPremises')) return canonical('hubSite', 'vwanHub');
+  if (sourceKind === 'routeServer' || targetKind === 'routeServer') {
+    return { error: 'Route Server peers over BGP with NVAs. Connect it to an NVA in its VNet or a peered VNet.' };
+  }
+  if (sourceKind === 'privateDnsZone' || targetKind === 'privateDnsZone') {
+    return { error: 'Link a private DNS zone to a virtual network, or to a private endpoint (zone group).' };
+  }
+  if (sourceKind === 'vwanHub' || targetKind === 'vwanHub') {
+    return { error: 'Connect a Virtual WAN hub to virtual networks or on-premises sites. Hubs reach each other automatically.' };
   }
 
   if (BACKEND_TARGETS[sourceKind]?.includes(targetKind)) return { kind: 'backend', swap: false };
