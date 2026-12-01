@@ -5,6 +5,8 @@ export type TraceMark = 'source' | 'destination' | 'path' | 'blocked' | 'return'
 
 export interface Attachment {
   id: string;
+  /** The association edge, so it can be removed from the badge. */
+  edgeId: string;
   kind: 'nsg' | 'routeTable' | 'natGateway';
   name: string;
 }
@@ -20,6 +22,9 @@ export interface SimContextValue {
   renamingId: string | null;
   startRename: (id: string) => void;
   rename: (id: string, name: string | null) => void;
+  removeEdge: (id: string) => void;
+  hoveredEdgeId: string | null;
+  setHoveredEdge: (id: string | null) => void;
 }
 
 export const SimContext = createContext<SimContextValue>({
@@ -29,6 +34,9 @@ export const SimContext = createContext<SimContextValue>({
   renamingId: null,
   startRename: () => {},
   rename: () => {},
+  removeEdge: () => {},
+  hoveredEdgeId: null,
+  setHoveredEdge: () => {},
 });
 
 export const useSim = () => useContext(SimContext);

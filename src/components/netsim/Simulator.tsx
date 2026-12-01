@@ -161,6 +161,121 @@ function nextVnetSpace(nodes: FlowNode[]): string {
   return '10.0.0.0/16';
 }
 
+const EDGE_VERB: Record<EdgeKind, string> = {
+  association: 'Detach',
+  peering: 'Remove peering with',
+  vpn: 'Disconnect VPN to',
+  expressroute: 'Disconnect ExpressRoute to',
+};
+
+function CanvasMenu({
+  menu,
+  nodes,
+  edges,
+  onClose,
+  onRename,
+  onSettings,
+  onRemoveEdge,
+  onRemoveNode,
+}: {
+  menu: { x: number; y: number; nodeId?: string; edgeId?: string };
+  nodes: FlowNode[];
+  edges: FlowEdge[];
+  onClose: () => void;
+  onRename: (id: string) => void;
+  onSettings: () => void;
+  onRemoveEdge: (id: string) => void;
+  onRemoveNode: (id: string) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState({ left: menu.x, top: menu.y });
+
+  useEffect(() => {
+    const el = ref.current;
+    if (el) {
+      const { width, height } = el.getBoundingClientRect();
+      setPosition({
+        left: Math.min(menu.x, window.innerWidth - width - 8),
+        top: Math.min(menu.y, window.innerHeight - height - 8),
+      });
+    }
+    const onDown = (event: MouseEvent) => {
+      if (ref.current && !ref.current.contains(event.target as globalThis.Node)) onClose();
+    };
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menu, onClose]);
+
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const nameOf = (id: string) => String(byId.get(id)?.data.name ?? '?');
+  const run = (action: () => void) => () => {
+    onClose();
+    action();
+  };
+
+  let title = '';
+  const items: { label: string; action: () => void; danger?: boolean }[] = [];
+  if (menu.edgeId) {
+    const edge = edges.find((e) => e.id === menu.edgeId);
+    if (!edge) return null;
+    title = edge.type === 'association' ? `${nameOf(edge.source)} → ${nameOf(edge.target)}` : `${nameOf(edge.source)} ↔ ${nameOf(edge.target)}`;
+    if (edge.type !== 'association') items.push({ label: 'Edit settings', action: onSettings });
+    items.push({ label: edge.type === 'association' ? 'Detach' : 'Remove connection', action: () => onRemoveEdge(edge.id), danger: true });
+  } else if (menu.nodeId) {
+    const node = byId.get(menu.nodeId);
+    if (!node) return null;
+    title = String(node.data.name);
+    items.push({ label: 'Edit settings', action: onSettings });
+    items.push({ label: 'Rename', action: () => onRename(node.id) });
+    for (const edge of edges.filter((e) => e.source === node.id || e.target === node.id)) {
+      const other = edge.source === node.id ? edge.target : edge.source;
+      const label =
+        edge.type === 'association'
+          ? edge.source === node.id
+            ? `Detach from ${nameOf(other)}`
+            : `Detach ${nameOf(other)}`
+          : `${EDGE_VERB[edge.type as EdgeKind]} ${nameOf(other)}`;
+      items.push({ label, action: () => onRemoveEdge(edge.id) });
+    }
+    items.push({
+      label: node.type === 'vnet' || node.type === 'subnet' ? 'Delete with contents' : 'Delete',
+      action: () => onRemoveNode(node.id),
+      danger: true,
+    });
+  }
+
+  return (
+    <div
+      ref={ref}
+      role="menu"
+      className="fixed z-[90] w-60 rounded-2xl border border-slate-200/80 bg-white/95 p-1.5 shadow-[0_12px_40px_-12px_rgba(15,23,42,0.3)] backdrop-blur"
+      style={position}
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      <p className="truncate px-3 pb-1 pt-1.5 text-[11px] font-bold uppercase tracking-[0.06em] text-slate-400">{title}</p>
+      {items.map((item, index) => (
+        <button
+          key={index}
+          type="button"
+          role="menuitem"
+          onClick={run(item.action)}
+          className={cx(
+            'flex w-full items-center rounded-xl px-3 py-2 text-left text-[13px] font-medium transition',
+            item.danger ? 'text-rose-600 hover:bg-rose-50' : 'text-slate-700 hover:bg-slate-100'
+          )}
+        >
+          <span className="truncate">{item.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function SimulatorInner() {
   const rf = useReactFlow<FlowNode, FlowEdge>();
   const [nodes, setNodes] = useState<FlowNode[]>([]);
@@ -181,6 +296,16 @@ function SimulatorInner() {
   const [autosaved, setAutosaved] = useState<'idle' | 'saved' | 'unavailable'>('idle');
   const [lastSavedJson, setLastSavedJson] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
+  const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; nodeId?: string; edgeId?: string } | null>(null);
+
+  /** Hover leaves are delayed so the pointer can travel from the line to its remove button. */
+  const setHoveredEdge = useCallback((id: string | null) => {
+    if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    if (id) setHoveredEdgeId(id);
+    else hoverTimer.current = setTimeout(() => setHoveredEdgeId(null), 180);
+  }, []);
 
   /* ---------------- refs for history ---------------- */
   const nodesRef = useRef(nodes);
@@ -342,7 +467,7 @@ function SimulatorInner() {
       const source = byId.get(edge.source);
       if (!source) continue;
       const list = map.get(edge.target) ?? [];
-      list.push({ id: source.id, kind: source.type as Attachment['kind'], name: String(source.data.name) });
+      list.push({ id: source.id, edgeId: edge.id, kind: source.type as Attachment['kind'], name: String(source.data.name) });
       map.set(edge.target, list);
     }
     return map;
@@ -378,11 +503,20 @@ function SimulatorInner() {
 
   const removeEdge = useCallback(
     (id: string) => {
+      const edge = edgesRef.current.find((e) => e.id === id);
+      if (!edge) return;
       record();
       setEdges((list) => list.filter((e) => e.id !== id));
       setSelection((s) => (s.edgeId === id ? { nodeId: null, edgeId: null } : s));
+      setHoveredEdgeId(null);
+      const nameOf = (nodeId: string) => String(nodesRef.current.find((n) => n.id === nodeId)?.data.name ?? '');
+      toast(
+        edge.type === 'association'
+          ? `Detached ${nameOf(edge.source)} from ${nameOf(edge.target)}. Ctrl+Z to undo.`
+          : `Removed the link between ${nameOf(edge.source)} and ${nameOf(edge.target)}. Ctrl+Z to undo.`
+      );
     },
-    [record]
+    [record, toast]
   );
 
   const autoIp = useCallback(
@@ -412,6 +546,13 @@ function SimulatorInner() {
     },
     [rf]
   );
+
+  /** Selects one node or edge without moving the viewport. */
+  const selectOnly = useCallback((nodeId: string | null, edgeId: string | null) => {
+    setNodes((list) => list.map((n) => (n.selected === (n.id === nodeId) ? n : { ...n, selected: n.id === nodeId })));
+    setEdges((list) => list.map((e) => (e.selected === (e.id === edgeId) ? e : { ...e, selected: e.id === edgeId })));
+    setSelection({ nodeId, edgeId });
+  }, []);
 
   /* ---------------- adding resources ---------------- */
   const absolute = useCallback((id: string) => rf.getInternalNode(id)?.internals.positionAbsolute ?? { x: 0, y: 0 }, [rf]);
@@ -695,6 +836,32 @@ function SimulatorInner() {
   const onNodeDragStop = useCallback(
     (_: unknown, node: FlowNode) => {
       const entry = CATALOG[node.type as ResourceKind];
+
+      // Dropping an NSG / route table / NAT gateway onto a subnet (or an NSG onto a VM/NVA) attaches it,
+      // then the resource returns to where it was so it stays outside the VNet.
+      if (ATTACHABLE_KINDS.includes(node.type as ResourceKind)) {
+        const internal = rf.getInternalNode(node.id);
+        if (!internal) return;
+        const abs = internal.internals.positionAbsolute;
+        const point = { x: abs.x + (internal.measured.width ?? 0) / 2, y: abs.y + 34 };
+        const allowed = node.type === 'nsg' ? ['subnet', 'vm', 'nva'] : ['subnet'];
+        const target = rf
+          .getIntersectingNodes({ x: point.x, y: point.y, width: 1, height: 1 })
+          .filter((n) => n.id !== node.id && allowed.includes(n.type as string))
+          .sort((a, b) => sizeOf(a as FlowNode).width * sizeOf(a as FlowNode).height - sizeOf(b as FlowNode).width * sizeOf(b as FlowNode).height)[0];
+        if (target) {
+          const start = dragStart.current;
+          if (start?.id === node.id) setNodes((list) => list.map((n) => (n.id === node.id ? { ...n, position: start.position } : n)));
+          const already = edgesRef.current.some((e) => e.type === 'association' && e.source === node.id && e.target === target.id);
+          if (already) toast(`${String(node.data.name)} is already attached to ${String(target.data.name)}.`);
+          else {
+            onConnect({ source: node.id, target: target.id, sourceHandle: null, targetHandle: null });
+            toast(`${String(node.data.name)} attached to ${String(target.data.name)}.`, 'success');
+          }
+        }
+        return;
+      }
+
       if (!entry?.parent) return;
       const internal = rf.getInternalNode(node.id);
       if (!internal) return;
@@ -731,7 +898,7 @@ function SimulatorInner() {
       });
       toast(`Moved ${String(node.data.name)} to ${String(target.data.name)}.`);
     },
-    [absolute, containerAt, rf, toast]
+    [absolute, containerAt, onConnect, rf, toast]
   );
 
   const onSelectionChange = useCallback(({ nodes: selNodes, edges: selEdges }: OnSelectionChangeParams<FlowNode, FlowEdge>) => {
@@ -766,8 +933,11 @@ function SimulatorInner() {
         if (value !== null && value.trim()) updateNode(id, { name: value.trim() });
         setRenamingId(null);
       },
+      removeEdge,
+      hoveredEdgeId,
+      setHoveredEdge,
     }),
-    [traceMarks, issueLevels, attachments, renamingId, updateNode]
+    [traceMarks, issueLevels, attachments, renamingId, updateNode, removeEdge, hoveredEdgeId, setHoveredEdge]
   );
 
   /* ---------------- keyboard ---------------- */
@@ -1061,7 +1231,27 @@ function SimulatorInner() {
               onEdgeClick={showSettings}
               onNodeDoubleClick={onNodeDoubleClick}
               zoomOnDoubleClick={false}
-              onPaneClick={() => setRenamingId(null)}
+              onEdgeMouseEnter={(_, edge) => setHoveredEdge(edge.id)}
+              onEdgeMouseLeave={() => setHoveredEdge(null)}
+              onNodeContextMenu={(event, node) => {
+                event.preventDefault();
+                selectOnly(node.id, null);
+                setContextMenu({ x: event.clientX, y: event.clientY, nodeId: node.id });
+              }}
+              onEdgeContextMenu={(event, edge) => {
+                event.preventDefault();
+                selectOnly(null, edge.id);
+                setContextMenu({ x: event.clientX, y: event.clientY, edgeId: edge.id });
+              }}
+              onPaneContextMenu={(event) => {
+                event.preventDefault();
+                setContextMenu(null);
+              }}
+              onMoveStart={() => setContextMenu(null)}
+              onPaneClick={() => {
+                setRenamingId(null);
+                setContextMenu(null);
+              }}
               isValidConnection={(c) => c.source !== c.target}
               connectionLineStyle={{ stroke: '#0ea5e9', strokeWidth: 2, strokeDasharray: '6 5' }}
               deleteKeyCode={['Delete', 'Backspace']}
@@ -1214,6 +1404,22 @@ function SimulatorInner() {
             </div>
           </aside>
         </div>
+
+        {contextMenu && (
+          <CanvasMenu
+            menu={contextMenu}
+            nodes={nodes}
+            edges={edges}
+            onClose={() => setContextMenu(null)}
+            onRename={(id) => {
+              showSettings();
+              setRenamingId(id);
+            }}
+            onSettings={showSettings}
+            onRemoveEdge={removeEdge}
+            onRemoveNode={removeNode}
+          />
+        )}
 
         {/* ---------- Modals ---------- */}
         {modal?.type === 'replace' && (

@@ -140,7 +140,7 @@ export function Palette({ onAdd }: Props) {
       </div>
 
       <div className="border-t border-slate-100 px-4 py-3 text-[11.5px] leading-relaxed text-slate-400">
-        Drop subnets into a VNet and resources into a subnet. Drag from the dot on a resource&apos;s edge to connect or attach.
+        Drag from the dot on a resource to connect it. Drop an NSG, route table or NAT gateway on a subnet to attach it. Hover a line or right-click to remove.
       </div>
     </div>
   );

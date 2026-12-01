@@ -8,6 +8,7 @@ import {
   type InternalNode,
 } from '@xyflow/react';
 import type { ConnectionData, PeeringData } from '@/lib/netsim/types';
+import { useSim } from './context';
 import type { FlowEdge } from './flow';
 import { cx } from './ui';
 
@@ -41,14 +42,42 @@ const STYLE = {
 export const FloatingEdge = memo(function FloatingEdge({ id, source, target, type, data, selected }: EdgeProps<FlowEdge>) {
   const sourceNode = useInternalNode(source);
   const targetNode = useInternalNode(target);
+  const { hoveredEdgeId, setHoveredEdge, removeEdge } = useSim();
   if (!sourceNode || !targetNode) return null;
+  const showControls = selected || hoveredEdgeId === id;
+  const removeLabel = type === 'association' ? 'Detach' : 'Remove connection';
+  const removeButton = (
+    <button
+      type="button"
+      title={removeLabel}
+      aria-label={removeLabel}
+      onClick={(event) => {
+        event.stopPropagation();
+        removeEdge(id);
+      }}
+      className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-slate-800 text-white transition hover:bg-rose-500"
+    >
+      <svg viewBox="0 0 24 24" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round">
+        <path d="M7 7l10 10M17 7L7 17" />
+      </svg>
+    </button>
+  );
+  const hoverProps = {
+    onMouseEnter: () => setHoveredEdge(id),
+    onMouseLeave: () => setHoveredEdge(null),
+  };
 
   const s = borderPoint(sourceNode, targetNode);
   const t = borderPoint(targetNode, sourceNode);
   const [path, labelX, labelY] = getStraightPath({ sourceX: s.x, sourceY: s.y, targetX: t.x, targetY: t.y });
   const kind = (type ?? 'association') as keyof typeof STYLE;
   const disabled = (kind === 'vpn' || kind === 'expressroute') && !(data as unknown as ConnectionData)?.enabled;
-  const style = { ...STYLE[kind], ...(selected ? { stroke: '#0ea5e9' } : {}), opacity: disabled ? 0.35 : 1 };
+  const style = {
+    ...STYLE[kind],
+    ...(showControls && kind === 'association' ? { stroke: '#64748b', strokeWidth: 2 } : {}),
+    ...(selected ? { stroke: '#0ea5e9' } : {}),
+    opacity: disabled ? 0.35 : 1,
+  };
 
   let label: string | null = null;
   if (kind === 'peering') {
@@ -63,13 +92,28 @@ export const FloatingEdge = memo(function FloatingEdge({ id, source, target, typ
       {label && (
         <EdgeLabelRenderer>
           <div
+            {...hoverProps}
             className={cx(
-              'nodrag nopan absolute rounded-full border bg-white/95 px-2.5 py-0.5 text-[10.5px] font-semibold shadow-sm backdrop-blur',
+              'nodrag nopan absolute flex items-center gap-1.5 rounded-full border bg-white/95 py-0.5 pl-2.5 text-[10.5px] font-semibold shadow-sm backdrop-blur',
+              showControls ? 'pr-0.5' : 'pr-2.5',
               selected ? 'border-sky-300 text-sky-600' : 'border-slate-200 text-slate-500'
             )}
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`, pointerEvents: 'all' }}
           >
             {label}
+            {showControls && removeButton}
+          </div>
+        </EdgeLabelRenderer>
+      )}
+      {!label && showControls && (
+        <EdgeLabelRenderer>
+          <div
+            {...hoverProps}
+            className="nodrag nopan absolute flex items-center gap-1 rounded-full border border-slate-200 bg-white py-0.5 pl-2 pr-0.5 text-[10.5px] font-semibold text-slate-500 shadow-sm"
+            style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`, pointerEvents: 'all' }}
+          >
+            Detach
+            {removeButton}
           </div>
         </EdgeLabelRenderer>
       )}

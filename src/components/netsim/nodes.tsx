@@ -145,7 +145,7 @@ const SPECIAL_SUBNET_TINT: Record<string, string> = {
 
 export const SubnetNode = memo(function SubnetNode({ id, data, selected }: NodeProps<FlowNode>) {
   const subnet = data as unknown as SubnetData;
-  const { attachments, issueLevels } = useSim();
+  const { attachments, issueLevels, removeEdge } = useSim();
   const attached = attachments.get(id) ?? [];
   const issue = issueLevels.get(id);
   const color = subnet.color && subnet.color !== 'none' ? colorOf(subnet.color) : null;
@@ -177,14 +177,28 @@ export const SubnetNode = memo(function SubnetNode({ id, data, selected }: NodeP
             <span className="text-[11px] tabular-nums text-slate-400">{subnet.cidr}</span>
           </div>
           {attached.length > 0 && (
-            <div className="flex -space-x-1">
+            <div className="flex gap-1">
               {attached.map((item) => (
                 <span
                   key={item.id}
                   title={`${item.name} attached`}
-                  className="flex h-6 w-6 items-center justify-center rounded-lg border border-slate-200 bg-white shadow-sm"
+                  className="group/badge relative flex h-6 w-6 items-center justify-center rounded-lg border border-slate-200 bg-white shadow-sm"
                 >
                   <KindIcon kind={item.kind} className="h-3.5 w-3.5" />
+                  <button
+                    type="button"
+                    title={`Detach ${item.name}`}
+                    aria-label={`Detach ${item.name}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      removeEdge(item.edgeId);
+                    }}
+                    className="nodrag nopan absolute -right-1.5 -top-1.5 hidden h-4 w-4 items-center justify-center rounded-full bg-slate-800 text-white shadow ring-2 ring-white transition hover:bg-rose-500 group-hover/badge:flex"
+                  >
+                    <svg viewBox="0 0 24 24" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round">
+                      <path d="M7 7l10 10M17 7L7 17" />
+                    </svg>
+                  </button>
                 </span>
               ))}
             </div>
