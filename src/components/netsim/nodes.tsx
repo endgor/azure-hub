@@ -32,7 +32,7 @@ function ConnectHandles({ nodeId, rounded = 'rounded-2xl' }: { nodeId: string; r
 }
 
 function InlineName({ id, name, className }: { id: string; name: string; className?: string }) {
-  const { renamingId, startRename, rename } = useSim();
+  const { renamingId, rename } = useSim();
   const [value, setValue] = useState(name);
   const inputRef = useRef<HTMLInputElement>(null);
   const editing = renamingId === id;
@@ -65,10 +65,6 @@ function InlineName({ id, name, className }: { id: string; name: string; classNa
     <span
       className={cx('truncate', className)}
       title={`${name} (double-click to rename)`}
-      onDoubleClick={(event) => {
-        event.stopPropagation();
-        startRename(id);
-      }}
     >
       {name}
     </span>

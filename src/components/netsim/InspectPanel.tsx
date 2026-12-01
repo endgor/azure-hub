@@ -515,7 +515,7 @@ export function InspectPanel({ node, edge, nodes, edges, ...actions }: Props) {
     return (
       <div className="px-6 py-10 text-center">
         <p className="text-[14px] font-semibold text-slate-600">Nothing selected</p>
-        <p className="mt-1 text-[13px] leading-relaxed text-slate-400">Click a resource or connection to edit it. Double-click a name to rename it.</p>
+        <p className="mt-1 text-[13px] leading-relaxed text-slate-400">Click a resource or connection to edit it. Double-click a resource (or press F2) to rename it.</p>
       </div>
     );
   }

@@ -738,8 +738,21 @@ function SimulatorInner() {
     const nodeId = selNodes[0]?.id ?? null;
     const edgeId = nodeId ? null : selEdges[0]?.id ?? null;
     setSelection((current) => (current.nodeId === nodeId && current.edgeId === edgeId ? current : { nodeId, edgeId }));
-    if (nodeId || edgeId) setTab((current) => (current === 'issues' ? 'inspect' : current));
   }, []);
+
+  /** Clicking something always brings its settings into view (Routes follows the selection instead). */
+  const showSettings = useCallback(() => {
+    setRightOpen(true);
+    setTab((current) => (current === 'routes' ? 'routes' : 'inspect'));
+  }, []);
+
+  const onNodeDoubleClick = useCallback(
+    (_: unknown, node: FlowNode) => {
+      showSettings();
+      setRenamingId(node.id);
+    },
+    [showSettings]
+  );
 
   /* ---------------- rename ---------------- */
   const sim: SimContextValue = useMemo(
@@ -1044,6 +1057,10 @@ function SimulatorInner() {
               onNodeDragStart={onNodeDragStart}
               onNodeDragStop={onNodeDragStop}
               onSelectionChange={onSelectionChange}
+              onNodeClick={showSettings}
+              onEdgeClick={showSettings}
+              onNodeDoubleClick={onNodeDoubleClick}
+              zoomOnDoubleClick={false}
               onPaneClick={() => setRenamingId(null)}
               isValidConnection={(c) => c.source !== c.target}
               connectionLineStyle={{ stroke: '#0ea5e9', strokeWidth: 2, strokeDasharray: '6 5' }}
