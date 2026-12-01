@@ -1577,6 +1577,10 @@ function SimulatorInner() {
           .netsim-root .react-flow__edge.selected .react-flow__edge-path {
             stroke: #0ea5e9 !important;
           }
+          /* Connection labels and their remove buttons sit above nodes and the trace overlay. */
+          .netsim-root .react-flow__edgelabel-renderer {
+            z-index: 3000;
+          }
           .netsim-root .react-flow__attribution {
             background: transparent;
             opacity: 0.5;

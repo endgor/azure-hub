@@ -33,6 +33,45 @@ const COLORS = {
   return: '#818cf8',
 };
 
+const length = (points: Point[]) =>
+  points.slice(1).reduce((sum, point, i) => sum + Math.hypot(point.x - points[i].x, point.y - points[i].y), 0);
+
+/**
+ * A single packet: out along the request path, then back along the reply path,
+ * changing colour at the turnaround. Moves at a constant speed.
+ */
+function Packet({
+  forward,
+  back,
+  forwardPath,
+  returnPath,
+  forwardColor,
+  returnColor,
+}: {
+  forward: Point[];
+  back: Point[];
+  forwardPath: string;
+  returnPath: string;
+  forwardColor: string;
+  returnColor: string;
+}) {
+  const out = length(forward);
+  const home = returnPath ? length(back) : 0;
+  const total = out + home;
+  if (total === 0) return null;
+  const path = returnPath ? `${forwardPath} ${returnPath}` : forwardPath;
+  const dur = `${Math.max(2, total / 170)}s`;
+  const turn = (out / total).toFixed(4);
+  return (
+    <circle key={path} r={3.5} fill={forwardColor} stroke="#fff" strokeWidth={1.5}>
+      <animateMotion dur={dur} repeatCount="indefinite" path={path} calcMode="paced" />
+      {returnPath && (
+        <animate attributeName="fill" dur={dur} repeatCount="indefinite" calcMode="discrete" values={`${forwardColor};${returnColor}`} keyTimes={`0;${turn}`} />
+      )}
+    </circle>
+  );
+}
+
 export function PathOverlay({ result, nodes }: { result: TraceResult | null; nodes: FlowNode[] }) {
   const { getInternalNode } = useReactFlow();
   if (!result?.forward) return null;
@@ -96,11 +135,9 @@ export function PathOverlay({ result, nodes }: { result: TraceResult | null; nod
               className="netsim-flow"
               markerEnd="url(#netsim-arrow-fwd)"
             />
-            <circle r={3.5} fill={forwardColor} stroke="#fff" strokeWidth={1.5}>
-              <animateMotion dur={`${Math.max(1.6, forward.length * 0.9)}s`} repeatCount="indefinite" path={forwardPath} />
-            </circle>
           </g>
         )}
+        {forwardPath && <Packet forward={forward} back={back} forwardPath={forwardPath} returnPath={returnPath} forwardColor={forwardColor} returnColor={returnColor} />}
         {forward.length === 1 && (
           <circle cx={forward[0].x} cy={forward[0].y} r={36} fill="none" stroke={forwardColor} strokeWidth={1.5} strokeDasharray="3 5" />
         )}
