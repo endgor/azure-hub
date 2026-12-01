@@ -18,7 +18,7 @@ function buildPath(points: Point[]): string {
     const length = Math.hypot(dx, dy) || 1;
     // Bend each segment slightly to the left of its direction, so forward and
     // return paths between the same two nodes curve apart instead of overlapping.
-    const bend = Math.min(60, length * 0.18);
+    const bend = Math.min(36, length * 0.1);
     const cx = (a.x + b.x) / 2 + (-dy / length) * bend;
     const cy = (a.y + b.y) / 2 + (dx / length) * bend;
     d += ` Q ${cx} ${cy} ${b.x} ${b.y}`;
@@ -62,22 +62,22 @@ export function PathOverlay({ result, nodes }: { result: TraceResult | null; nod
     <ViewportPortal>
       <svg className="pointer-events-none absolute left-0 top-0 overflow-visible" style={{ zIndex: 1000 }} width={1} height={1}>
         <defs>
-          <marker id="netsim-arrow-fwd" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" fill={forwardColor} />
+          <marker id="netsim-arrow-fwd" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill={forwardColor} />
           </marker>
-          <marker id="netsim-arrow-ret" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" fill={returnColor} />
+          <marker id="netsim-arrow-ret" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill={returnColor} />
           </marker>
         </defs>
         {returnPath && (
           <g>
-            <path d={returnPath} fill="none" stroke={returnColor} strokeOpacity={0.18} strokeWidth={10} strokeLinecap="round" />
             <path
               d={returnPath}
               fill="none"
               stroke={returnColor}
-              strokeWidth={2.5}
-              strokeDasharray="4 8"
+              strokeOpacity={0.7}
+              strokeWidth={1.5}
+              strokeDasharray="2 5"
               strokeLinecap="round"
               className="netsim-flow"
               markerEnd="url(#netsim-arrow-ret)"
@@ -86,24 +86,23 @@ export function PathOverlay({ result, nodes }: { result: TraceResult | null; nod
         )}
         {forwardPath && (
           <g>
-            <path d={forwardPath} fill="none" stroke={forwardColor} strokeOpacity={0.18} strokeWidth={12} strokeLinecap="round" />
             <path
               d={forwardPath}
               fill="none"
               stroke={forwardColor}
-              strokeWidth={3}
-              strokeDasharray="10 8"
+              strokeWidth={2}
+              strokeDasharray="6 5"
               strokeLinecap="round"
               className="netsim-flow"
               markerEnd="url(#netsim-arrow-fwd)"
             />
-            <circle r={5.5} fill="#fff" stroke={forwardColor} strokeWidth={3}>
+            <circle r={3.5} fill={forwardColor} stroke="#fff" strokeWidth={1.5}>
               <animateMotion dur={`${Math.max(1.6, forward.length * 0.9)}s`} repeatCount="indefinite" path={forwardPath} />
             </circle>
           </g>
         )}
         {forward.length === 1 && (
-          <circle cx={forward[0].x} cy={forward[0].y} r={36} fill="none" stroke={forwardColor} strokeWidth={2} strokeDasharray="4 6" />
+          <circle cx={forward[0].x} cy={forward[0].y} r={36} fill="none" stroke={forwardColor} strokeWidth={1.5} strokeDasharray="3 5" />
         )}
       </svg>
     </ViewportPortal>

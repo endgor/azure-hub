@@ -76,14 +76,14 @@ const ISSUE_DOT: Record<string, string> = { error: 'bg-rose-500', warning: 'bg-a
 function markRing(mark: TraceMark | undefined): string {
   switch (mark) {
     case 'blocked':
-      return 'ring-4 ring-rose-400/70 netsim-pulse';
+      return 'ring-2 ring-rose-400 netsim-pulse';
     case 'source':
     case 'destination':
-      return 'ring-4 ring-sky-400/60';
+      return 'ring-2 ring-sky-400/70';
     case 'path':
-      return 'ring-4 ring-emerald-400/60';
+      return 'ring-2 ring-emerald-400/60';
     case 'return':
-      return 'ring-4 ring-indigo-300/70';
+      return 'ring-2 ring-indigo-300/70';
     default:
       return '';
   }
@@ -249,7 +249,7 @@ export const ResourceNode = memo(function ResourceNode({ id, type, data, selecte
           </span>
         )}
         {(mark === 'source' || mark === 'destination') && (
-          <span className="absolute -left-2 -top-2 rounded-full bg-sky-500 px-1.5 py-[1px] text-[9px] font-bold uppercase tracking-wide text-white shadow">
+          <span className="absolute -left-2 -top-2 rounded-full bg-sky-500 px-1.5 text-[8.5px] font-bold uppercase leading-[15px] tracking-wide text-white shadow-sm">
             {mark === 'source' ? 'From' : 'To'}
           </span>
         )}

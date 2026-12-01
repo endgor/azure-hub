@@ -1376,11 +1376,11 @@ function SimulatorInner() {
             opacity: 0.5;
           }
           .netsim-flow {
-            animation: netsim-dash 0.9s linear infinite;
+            animation: netsim-dash 1.2s linear infinite;
           }
           @keyframes netsim-dash {
             to {
-              stroke-dashoffset: -36;
+              stroke-dashoffset: -22;
             }
           }
           .netsim-pulse {
@@ -1392,7 +1392,7 @@ function SimulatorInner() {
               box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.35);
             }
             50% {
-              box-shadow: 0 0 0 10px rgba(244, 63, 94, 0);
+              box-shadow: 0 0 0 6px rgba(244, 63, 94, 0);
             }
           }
           .netsim-toast {
