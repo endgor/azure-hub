@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { Handle, NodeResizer, Position, useConnection, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
-import { colorOf } from '@/lib/netsim/colors';
+import { Handle, NodeResizer, Position, useConnection, type NodeProps } from '@xyflow/react';
+import { COLORS, colorOf } from '@/lib/netsim/colors';
 import type {
   ColorId,
   DataByKind,
@@ -15,78 +15,78 @@ import { useSim, type TraceMark } from './context';
 import type { FlowNode } from './flow';
 import { cx, KindIcon } from './ui';
 
-type Side = 'top' | 'right' | 'bottom' | 'left';
-const SIDE_POSITION: Record<Side, Position> = { top: Position.Top, right: Position.Right, bottom: Position.Bottom, left: Position.Left };
+/** Invisible drop target covering the node while a connection is being dragged. */
+function DropTarget({ nodeId, rounded = 'rounded-2xl', tall = false }: { nodeId: string; rounded?: string; tall?: boolean }) {
+  const connection = useConnection();
+  const active = connection.inProgress && connection.fromNode?.id !== nodeId;
+  return (
+    <Handle
+      type="target"
+      position={Position.Left}
+      isConnectableStart={false}
+      className={cx('netsim-target', rounded, tall && 'netsim-target-tall', active && 'netsim-target-active')}
+    />
+  );
+}
+
+const toolIcon = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, className: 'h-[15px] w-[15px]', 'aria-hidden': true };
 
 /**
- * One connect handle that appears on the side of the node nearest the cursor and
- * slides along that edge to meet it. A full-size invisible target accepts drops.
+ * Floating actions above a hovered or selected node. The link button is a React Flow
+ * source handle, so dragging it draws a connection.
  */
-function ConnectHandles({ nodeId, rounded = 'rounded-2xl', tallTarget = false }: { nodeId: string; rounded?: string; tallTarget?: boolean }) {
-  const connection = useConnection();
-  const isDropTarget = connection.inProgress && connection.fromNode?.id !== nodeId;
-  const connectingFromHere = connection.inProgress && connection.fromNode?.id === nodeId;
-  const anchor = useRef<HTMLSpanElement>(null);
-  const [hover, setHover] = useState<{ side: Side; at: number; visible: boolean }>({ side: 'right', at: 0.5, visible: false });
-  const updateNodeInternals = useUpdateNodeInternals();
-
-  useEffect(() => {
-    const box = anchor.current?.parentElement;
-    const node = box?.closest('.react-flow__node');
-    if (!box || !(node instanceof HTMLElement)) return;
-    const onMove = (event: PointerEvent) => {
-      // Keep the handle still while the pointer is on it, so it can be grabbed.
-      if ((event.target as HTMLElement).closest('.netsim-source')) return;
-      const rect = box.getBoundingClientRect();
-      const distances: Record<Side, number> = {
-        top: Math.abs(event.clientY - rect.top),
-        bottom: Math.abs(rect.bottom - event.clientY),
-        left: Math.abs(event.clientX - rect.left),
-        right: Math.abs(rect.right - event.clientX),
-      };
-      const side = (Object.keys(distances) as Side[]).reduce((best, key) => (distances[key] < distances[best] ? key : best), 'right');
-      const raw = side === 'top' || side === 'bottom' ? (event.clientX - rect.left) / rect.width : (event.clientY - rect.top) / rect.height;
-      const at = Math.round(Math.min(0.85, Math.max(0.15, raw)) * 40) / 40;
-      setHover((prev) => (prev.visible && prev.side === side && prev.at === at ? prev : { side, at, visible: true }));
-    };
-    const onLeave = () => setHover((prev) => ({ ...prev, visible: false }));
-    node.addEventListener('pointermove', onMove);
-    node.addEventListener('pointerleave', onLeave);
-    return () => {
-      node.removeEventListener('pointermove', onMove);
-      node.removeEventListener('pointerleave', onLeave);
-    };
-  }, []);
-
-  // React Flow caches handle positions; refresh them so a drag starts where the handle is drawn.
-  useEffect(() => {
-    if (hover.visible) updateNodeInternals(nodeId);
-  }, [hover, nodeId, updateNodeInternals]);
-
-  const offset = `${hover.at * 100}%`;
-  const style = hover.side === 'top' || hover.side === 'bottom' ? { left: offset } : { top: offset };
-
+function NodeToolbar({ nodeId, color, align = 'center' }: { nodeId: string; color?: ColorId; align?: 'center' | 'left' }) {
+  const { startRename, removeNode, setColor } = useSim();
+  const [palette, setPalette] = useState(false);
+  const button = 'flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800';
   return (
-    <>
-      <span ref={anchor} hidden />
-      <Handle
-        type="source"
-        position={SIDE_POSITION[hover.side]}
-        style={style}
-        className={cx('netsim-source', (hover.visible || connectingFromHere) && 'netsim-source-visible')}
-        title="Drag to connect"
-      >
-        <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" aria-hidden="true">
-          <path d="M12 6v12M6 12h12" />
-        </svg>
-      </Handle>
-      <Handle
-        type="target"
-        position={Position.Left}
-        isConnectableStart={false}
-        className={cx('netsim-target', rounded, tallTarget && 'netsim-target-tall', isDropTarget && 'netsim-target-active')}
-      />
-    </>
+    <div
+      className={cx('netsim-toolbar nodrag nopan absolute bottom-full z-10 pb-2', align === 'center' ? 'left-1/2 -translate-x-1/2' : 'left-3')}
+      onMouseLeave={() => setPalette(false)}
+      onDoubleClick={(event) => event.stopPropagation()}
+    >
+      <div className="flex items-center gap-0.5 rounded-xl border border-slate-200/80 bg-white/95 p-0.5 shadow-[0_6px_20px_-8px_rgba(15,23,42,0.35)] backdrop-blur">
+        <Handle type="source" position={Position.Top} className={cx('netsim-link', button)} title="Drag to another resource to connect">
+          <svg {...toolIcon}>
+            <path d="M10 14a4 4 0 005.66 0l3-3a4 4 0 00-5.66-5.66l-1 1" />
+            <path d="M14 10a4 4 0 00-5.66 0l-3 3a4 4 0 005.66 5.66l1-1" />
+          </svg>
+        </Handle>
+        <span className="mx-0.5 h-4 w-px bg-slate-200" />
+        <button type="button" title="Rename (F2)" aria-label="Rename" className={button} onClick={() => startRename(nodeId)}>
+          <svg {...toolIcon}>
+            <path d="M4 20h4L19 9a2.8 2.8 0 00-4-4L4 16v4z" />
+            <path d="M13.5 6.5l4 4" />
+          </svg>
+        </button>
+        <button type="button" title="Color" aria-label="Color" className={button} onClick={() => setPalette((v) => !v)}>
+          <span className="h-3.5 w-3.5 rounded-full ring-1 ring-slate-300" style={{ background: color && color !== 'none' ? colorOf(color).accent : '#fff' }} />
+        </button>
+        <button type="button" title="Delete" aria-label="Delete" className={cx(button, 'hover:bg-rose-50 hover:text-rose-500')} onClick={() => removeNode(nodeId)}>
+          <svg {...toolIcon}>
+            <path d="M5 7h14M10 11v6M14 11v6M7 7l1 12a2 2 0 002 2h4a2 2 0 002-2l1-12M9.5 7V5h5v2" />
+          </svg>
+        </button>
+      </div>
+      {palette && (
+        <div className="absolute left-0 top-full mt-[-4px] flex gap-1 rounded-xl border border-slate-200/80 bg-white p-1.5 shadow-[0_6px_20px_-8px_rgba(15,23,42,0.35)]">
+          {COLORS.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              title={option.label}
+              aria-label={`Color ${option.label}`}
+              onClick={() => {
+                setColor(nodeId, option.id);
+                setPalette(false);
+              }}
+              className={cx('h-5 w-5 rounded-full transition hover:scale-110', (color ?? 'none') === option.id ? 'ring-2 ring-slate-700 ring-offset-1' : 'ring-1 ring-slate-200')}
+              style={{ background: option.id === 'none' ? '#fff' : option.tint }}
+            />
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -190,7 +190,8 @@ export const VnetNode = memo(function VnetNode({ id, data, selected }: NodeProps
             </div>
           </div>
         </div>
-        <ConnectHandles nodeId={id} rounded="rounded-[26px]" />
+        <DropTarget nodeId={id} rounded="rounded-[26px]" />
+        <NodeToolbar nodeId={id} color={vnet.color} align="left" />
       </div>
     </>
   );
@@ -263,7 +264,8 @@ export const SubnetNode = memo(function SubnetNode({ id, data, selected }: NodeP
             </div>
           )}
         </div>
-        <ConnectHandles nodeId={id} rounded="rounded-[18px]" />
+        <DropTarget nodeId={id} rounded="rounded-[18px]" />
+        <NodeToolbar nodeId={id} color={subnet.color} align="left" />
       </div>
     </>
   );
@@ -305,6 +307,7 @@ export const ResourceNode = memo(function ResourceNode({ id, type, data, selecte
 
   return (
     <div className="group relative flex w-[104px] flex-col items-center pt-1">
+      <NodeToolbar nodeId={id} color={named.color} />
       <div
         className={cx(
           'relative flex h-[58px] w-[58px] items-center justify-center rounded-[18px] border bg-white transition-all duration-200',
@@ -326,7 +329,7 @@ export const ResourceNode = memo(function ResourceNode({ id, type, data, selecte
             {mark === 'source' ? 'From' : 'To'}
           </span>
         )}
-        <ConnectHandles nodeId={id} rounded="rounded-[18px]" tallTarget />
+        <DropTarget nodeId={id} rounded="rounded-[18px]" tall />
       </div>
       <div className="mt-1.5 w-full px-0.5 text-center leading-tight">
         <InlineName id={id} name={named.name} className="block text-[12px] font-semibold text-slate-700" />

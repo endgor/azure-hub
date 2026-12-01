@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { ColorId } from '@/lib/netsim/types';
 import type { Severity } from '@/lib/netsim/validate';
 
 export type TraceMark = 'source' | 'destination' | 'path' | 'blocked' | 'return';
@@ -23,6 +24,8 @@ export interface SimContextValue {
   startRename: (id: string) => void;
   rename: (id: string, name: string | null) => void;
   removeEdge: (id: string) => void;
+  removeNode: (id: string) => void;
+  setColor: (id: string, color: ColorId) => void;
   hoveredEdgeId: string | null;
   setHoveredEdge: (id: string | null) => void;
 }
@@ -35,6 +38,8 @@ export const SimContext = createContext<SimContextValue>({
   startRename: () => {},
   rename: () => {},
   removeEdge: () => {},
+  removeNode: () => {},
+  setColor: () => {},
   hoveredEdgeId: null,
   setHoveredEdge: () => {},
 });

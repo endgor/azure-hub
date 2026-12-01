@@ -10,6 +10,7 @@ import {
   applyEdgeChanges,
   applyNodeChanges,
   useReactFlow,
+  useStore,
   type Connection,
   type EdgeChange,
   type NodeChange,
@@ -278,6 +279,7 @@ function CanvasMenu({
 
 function SimulatorInner() {
   const rf = useReactFlow<FlowNode, FlowEdge>();
+  const connecting = useStore((state) => state.connection.inProgress);
   const [nodes, setNodes] = useState<FlowNode[]>([]);
   const [edges, setEdges] = useState<FlowEdge[]>([]);
   const [name, setName] = useState('Untitled network');
@@ -934,10 +936,12 @@ function SimulatorInner() {
         setRenamingId(null);
       },
       removeEdge,
+      removeNode,
+      setColor: (id, color) => updateNode(id, { color }),
       hoveredEdgeId,
       setHoveredEdge,
     }),
-    [traceMarks, issueLevels, attachments, renamingId, updateNode, removeEdge, hoveredEdgeId, setHoveredEdge]
+    [traceMarks, issueLevels, attachments, renamingId, updateNode, removeEdge, removeNode, hoveredEdgeId, setHoveredEdge]
   );
 
   /* ---------------- keyboard ---------------- */
@@ -1217,6 +1221,7 @@ function SimulatorInner() {
           {/* ---------- Canvas ---------- */}
           <main className="netsim-canvas relative min-w-0 flex-1 bg-white" onDragOver={onDragOver} onDrop={onDrop}>
             <ReactFlow<FlowNode, FlowEdge>
+              className={connecting ? 'netsim-connecting' : undefined}
               nodes={nodes}
               edges={edges}
               nodeTypes={NODE_TYPES}
@@ -1510,46 +1515,40 @@ function SimulatorInner() {
           .netsim-root .react-flow__pane.dragging {
             cursor: grabbing;
           }
-          .netsim-source {
-            width: 20px !important;
-            height: 20px !important;
+          .netsim-toolbar {
+            opacity: 0;
+            pointer-events: none;
+            transform-origin: bottom center;
+            transition: opacity 120ms ease;
+          }
+          .react-flow__node.selected > div > .netsim-toolbar,
+          .react-flow__node.selected > div > div > .netsim-toolbar {
+            opacity: 1;
+            pointer-events: all;
+          }
+          .netsim-root .react-flow.netsim-connecting .netsim-toolbar {
+            opacity: 0 !important;
+            pointer-events: none !important;
+          }
+          .netsim-link {
+            position: relative !important;
+            inset: auto !important;
+            transform: none !important;
+            width: 28px !important;
+            height: 28px !important;
             min-width: 0 !important;
             min-height: 0 !important;
-            display: flex;
-            align-items: center;
-            justify-content: center;
             border: 0 !important;
-            border-radius: 9999px !important;
-            background: #0ea5e9 !important;
-            color: #fff;
-            box-shadow: 0 0 0 3px #fff, 0 4px 12px -2px rgba(14, 165, 233, 0.55);
+            border-radius: 8px !important;
+            background: transparent !important;
             cursor: crosshair !important;
-            opacity: 0;
-            pointer-events: none !important;
-            transition: opacity 120ms ease, background-color 120ms ease;
-            z-index: 6;
           }
-          .netsim-source svg {
+          .netsim-link:hover {
+            background: #e0f2fe !important;
+            color: #0284c7 !important;
+          }
+          .netsim-link svg {
             pointer-events: none;
-          }
-          .netsim-source-visible {
-            opacity: 1;
-            pointer-events: all !important;
-          }
-          .netsim-source:hover {
-            background: #0369a1 !important;
-          }
-          .netsim-source.react-flow__handle-right {
-            right: -8px !important;
-          }
-          .netsim-source.react-flow__handle-left {
-            left: -8px !important;
-          }
-          .netsim-source.react-flow__handle-top {
-            top: -8px !important;
-          }
-          .netsim-source.react-flow__handle-bottom {
-            bottom: -8px !important;
           }
           .netsim-target {
             position: absolute !important;
