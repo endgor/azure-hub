@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState, type FocusEvent, type MouseEvent } from 'react';
 import Link from 'next/link';
 import { ICONS, type IconKey } from './icons';
 import { LogoMark } from './LogoMark';
@@ -24,13 +24,53 @@ interface SidebarProps {
   navSections: NavSection[];
 }
 
+const COLLAPSED_STORAGE_KEY = 'sidebar-collapsed';
+let persistedCollapsed = false;
+
+interface TooltipState {
+  label: string;
+  top: number;
+  left: number;
+}
+
 export function Sidebar({
   isMobileMenuOpen,
   onMobileMenuClose,
   matchRoute,
   navSections
 }: SidebarProps) {
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => persistedCollapsed);
+  const [tooltip, setTooltip] = useState<TooltipState | null>(null);
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(COLLAPSED_STORAGE_KEY) === 'true') {
+        persistedCollapsed = true;
+        setIsSidebarCollapsed(true);
+      }
+    } catch {
+      // localStorage unavailable
+    }
+  }, []);
+
+  const toggleCollapsed = () => {
+    const next = !isSidebarCollapsed;
+    persistedCollapsed = next;
+    setIsSidebarCollapsed(next);
+    setTooltip(null);
+    try {
+      localStorage.setItem(COLLAPSED_STORAGE_KEY, String(next));
+    } catch {
+      // localStorage unavailable
+    }
+  };
+
+  const showTooltip = (label: string) => (event: MouseEvent<HTMLElement> | FocusEvent<HTMLElement>) => {
+    if (!isSidebarCollapsed || !window.matchMedia('(min-width: 768px)').matches) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    setTooltip({ label, top: rect.top + rect.height / 2, left: rect.right + 8 });
+  };
+  const hideTooltip = () => setTooltip(null);
 
   return (
     <>
@@ -82,7 +122,7 @@ export function Sidebar({
           </button>
         </div>
 
-        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-6">
+        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-6" onScroll={hideTooltip}>
           {navSections.flatMap((section) => section.items).map((item) => {
             const active = matchRoute(item.href);
             const disabled = item.disabled;
@@ -100,8 +140,14 @@ export function Sidebar({
                 href={disabled ? '#' : item.href}
                 className={`${baseClasses} ${stateClasses}`}
                 aria-disabled={disabled}
+                aria-label={isSidebarCollapsed ? item.label : undefined}
                 tabIndex={disabled ? -1 : undefined}
+                onMouseEnter={showTooltip(item.label)}
+                onMouseLeave={hideTooltip}
+                onFocus={showTooltip(item.label)}
+                onBlur={hideTooltip}
                 onClick={(event) => {
+                  hideTooltip();
                   if (disabled) {
                     return event.preventDefault();
                   }
@@ -131,10 +177,13 @@ export function Sidebar({
             className={`group flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200 ${
               isSidebarCollapsed ? 'justify-center' : ''
             }`}
-            onClick={() => setIsSidebarCollapsed((prev) => !prev)}
+            onClick={toggleCollapsed}
+            onMouseEnter={showTooltip('Expand navigation')}
+            onMouseLeave={hideTooltip}
+            onFocus={showTooltip('Expand navigation')}
+            onBlur={hideTooltip}
             aria-pressed={isSidebarCollapsed}
             aria-label={isSidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'}
-            title={isSidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'}
           >
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md">
               <svg
@@ -161,6 +210,16 @@ export function Sidebar({
           </button>
         </div>
       </aside>
+
+      {tooltip && (
+        <div
+          role="tooltip"
+          className="pointer-events-none fixed z-[60] -translate-y-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white shadow-lg dark:bg-[#3A3A3C] dark:text-slate-100"
+          style={{ top: tooltip.top, left: tooltip.left }}
+        >
+          {tooltip.label}
+        </div>
+      )}
     </>
   );
 }
