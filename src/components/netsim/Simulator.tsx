@@ -1,0 +1,1402 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import Link from 'next/link';
+import {
+  Background,
+  BackgroundVariant,
+  Controls,
+  MiniMap,
+  ReactFlow,
+  ReactFlowProvider,
+  applyEdgeChanges,
+  applyNodeChanges,
+  useReactFlow,
+  type Connection,
+  type EdgeChange,
+  type NodeChange,
+  type OnSelectionChangeParams,
+} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+
+import { ATTACHABLE_KINDS, CATALOG, IP_KINDS, inferEdge } from '@/lib/netsim/catalog';
+import { colorOf } from '@/lib/netsim/colors';
+import {
+  SPECIAL_SUBNET_PREFIX,
+  allocateIp,
+  defaultData,
+  descendantsOf,
+  newId,
+  sortParentsFirst,
+  suggestSubnetCidr,
+} from '@/lib/netsim/editor';
+import { EXAMPLES, getExample, type SuggestedTrace } from '@/lib/netsim/examples';
+import { cidrContainsIp, cidrsOverlap, parseCidr, parseIp } from '@/lib/netsim/ip';
+import { deleteSaved, isDesign, listSaved, loadDraft, saveDraft, upsertSaved, type SavedDesign } from '@/lib/netsim/storage';
+import { buildTopology } from '@/lib/netsim/topology';
+import { traceFlow, type TraceRequest } from '@/lib/netsim/trace';
+import type { ColorId, Design, EdgeKind, ResourceKind } from '@/lib/netsim/types';
+import { validateDesign, type Severity } from '@/lib/netsim/validate';
+
+import { SimContext, type Attachment, type SimContextValue, type TraceMark } from './context';
+import { EDGE_TYPES } from './edges';
+import { CONTAINER_KINDS, semanticKey, toDesign, toFlowEdges, toFlowNodes, type FlowEdge, type FlowNode } from './flow';
+import { InspectPanel } from './InspectPanel';
+import { NODE_TYPES } from './nodes';
+import { DRAG_MIME, Palette } from './Palette';
+import { PathOverlay } from './PathOverlay';
+import { IssuesPanel, RoutesPanel, SimulatePanel } from './ResultPanels';
+import {
+  ArrowLeftIcon,
+  BookIcon,
+  Button,
+  CodeIcon,
+  cx,
+  DotsIcon,
+  DownloadIcon,
+  ExpandIcon,
+  FileIcon,
+  IconButton,
+  KindIcon,
+  Menu,
+  MenuItem,
+  Modal,
+  PanelIcon,
+  PlayIcon,
+  PlusIcon,
+  RedoIcon,
+  SaveIcon,
+  ShareIcon,
+  SoonBadge,
+  TrashIcon,
+  UndoIcon,
+  UploadIcon,
+} from './ui';
+
+type Tab = 'inspect' | 'simulate' | 'routes' | 'issues';
+
+interface Snapshot {
+  nodes: FlowNode[];
+  edges: FlowEdge[];
+  name: string;
+}
+
+interface Toast {
+  id: number;
+  text: string;
+  tone: 'info' | 'error' | 'success';
+}
+
+const RESOURCE_SIZE = CATALOG.vm.size;
+const PAD = 20;
+const HEADER = { vnet: 64, subnet: 48 };
+const EMPTY_REQUEST: TraceRequest = { sourceId: '', destinationId: '', protocol: 'TCP', port: 443 };
+
+function sizeOf(node: FlowNode) {
+  const fallback = CATALOG[node.type as ResourceKind]?.size ?? RESOURCE_SIZE;
+  return {
+    width: node.width ?? node.measured?.width ?? fallback.width,
+    height: node.height ?? node.measured?.height ?? fallback.height,
+  };
+}
+
+/** Clamps a child inside its parent's content area and grows ancestors to fit. */
+function growToFit(nodes: FlowNode[], childId: string): FlowNode[] {
+  let result = nodes;
+  let current = result.find((n) => n.id === childId);
+  while (current?.parentId) {
+    const parent = result.find((n) => n.id === current!.parentId);
+    if (!parent) break;
+    const header = HEADER[parent.type as 'vnet' | 'subnet'] ?? 40;
+    const x = Math.max(12, current.position.x);
+    const y = Math.max(header, current.position.y);
+    if (x !== current.position.x || y !== current.position.y) {
+      const id = current.id;
+      result = result.map((n) => (n.id === id ? { ...n, position: { x, y } } : n));
+    }
+    const child = sizeOf(current);
+    const parentSize = sizeOf(parent);
+    const needWidth = x + child.width + PAD;
+    const needHeight = y + child.height + PAD;
+    if (needWidth > parentSize.width || needHeight > parentSize.height) {
+      result = result.map((n) =>
+        n.id === parent.id ? { ...n, width: Math.max(parentSize.width, needWidth), height: Math.max(parentSize.height, needHeight) } : n
+      );
+    }
+    current = result.find((n) => n.id === parent.id);
+  }
+  return result;
+}
+
+/** Moves a new node until it no longer overlaps any sibling at the same level. */
+function freeSpot(
+  nodes: FlowNode[],
+  parentId: string | undefined,
+  position: { x: number; y: number },
+  size: { width: number; height: number },
+  direction: 'right' | 'down' = 'right'
+) {
+  const siblings = nodes.filter((n) => n.parentId === parentId);
+  const pos = { ...position };
+  for (let i = 0; i < 60; i++) {
+    const hit = siblings.find((n) => {
+      const s = sizeOf(n);
+      return pos.x < n.position.x + s.width && pos.x + size.width > n.position.x && pos.y < n.position.y + s.height && pos.y + size.height > n.position.y;
+    });
+    if (!hit) break;
+    if (direction === 'right') pos.x = hit.position.x + sizeOf(hit).width + 16;
+    else pos.y = hit.position.y + sizeOf(hit).height + 16;
+  }
+  return pos;
+}
+
+function nextVnetSpace(nodes: FlowNode[]): string {
+  const taken = nodes
+    .filter((n) => n.type === 'vnet')
+    .flatMap((n) => (n.data.addressSpaces as string[]) ?? [])
+    .map((s) => parseCidr(s))
+    .filter((c) => c !== null);
+  for (let i = 0; i < 256; i++) {
+    const candidate = parseCidr(`10.${i}.0.0/16`)!;
+    if (!taken.some((t) => cidrsOverlap(t!, candidate))) return candidate.text;
+  }
+  return '10.0.0.0/16';
+}
+
+function SimulatorInner() {
+  const rf = useReactFlow<FlowNode, FlowEdge>();
+  const [nodes, setNodes] = useState<FlowNode[]>([]);
+  const [edges, setEdges] = useState<FlowEdge[]>([]);
+  const [name, setName] = useState('Untitled network');
+  const [savedId, setSavedId] = useState<string | undefined>();
+  const [loaded, setLoaded] = useState(false);
+  const [selection, setSelection] = useState<{ nodeId: string | null; edgeId: string | null }>({ nodeId: null, edgeId: null });
+  const [tab, setTab] = useState<Tab>('inspect');
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true);
+  const [request, setRequest] = useState<TraceRequest>(EMPTY_REQUEST);
+  const [suggestions, setSuggestions] = useState<SuggestedTrace[]>([]);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [modal, setModal] = useState<null | { type: 'designs' } | { type: 'replace'; action: () => void; title: string }>(null);
+  const [savedList, setSavedList] = useState<SavedDesign[]>([]);
+  const [autosaved, setAutosaved] = useState<'idle' | 'saved' | 'unavailable'>('idle');
+  const [lastSavedJson, setLastSavedJson] = useState('');
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  /* ---------------- refs for history ---------------- */
+  const nodesRef = useRef(nodes);
+  const edgesRef = useRef(edges);
+  const nameRef = useRef(name);
+  nodesRef.current = nodes;
+  edgesRef.current = edges;
+  nameRef.current = name;
+  const past = useRef<Snapshot[]>([]);
+  const future = useRef<Snapshot[]>([]);
+  const coalesce = useRef<{ key: string; at: number } | null>(null);
+  const resizing = useRef(false);
+  const dragStart = useRef<{ id: string; position: { x: number; y: number } } | null>(null);
+  const [, setHistoryTick] = useState(0);
+
+  const toast = useCallback((text: string, tone: Toast['tone'] = 'info') => {
+    const id = Date.now() + Math.random();
+    setToasts((list) => [...list.slice(-2), { id, text, tone }]);
+    setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), 3800);
+  }, []);
+
+  const record = useCallback((key?: string) => {
+    const now = Date.now();
+    if (key && coalesce.current?.key === key && now - coalesce.current.at < 1200) {
+      coalesce.current.at = now;
+      return;
+    }
+    past.current.push({ nodes: nodesRef.current, edges: edgesRef.current, name: nameRef.current });
+    if (past.current.length > 80) past.current.shift();
+    future.current = [];
+    coalesce.current = key ? { key, at: now } : null;
+    setHistoryTick((t) => t + 1);
+  }, []);
+
+  const restore = useCallback((snapshot: Snapshot) => {
+    setNodes(snapshot.nodes);
+    setEdges(snapshot.edges);
+    setName(snapshot.name);
+  }, []);
+
+  const undo = useCallback(() => {
+    const previous = past.current.pop();
+    if (!previous) return;
+    future.current.push({ nodes: nodesRef.current, edges: edgesRef.current, name: nameRef.current });
+    coalesce.current = null;
+    restore(previous);
+    setHistoryTick((t) => t + 1);
+  }, [restore]);
+
+  const redo = useCallback(() => {
+    const next = future.current.pop();
+    if (!next) return;
+    past.current.push({ nodes: nodesRef.current, edges: edgesRef.current, name: nameRef.current });
+    coalesce.current = null;
+    restore(next);
+    setHistoryTick((t) => t + 1);
+  }, [restore]);
+
+  /* ---------------- loading ---------------- */
+  const loadDesign = useCallback(
+    (design: Design, options: { savedId?: string; suggestions?: SuggestedTrace[] } = {}) => {
+      setNodes(toFlowNodes(design));
+      setEdges(toFlowEdges(design));
+      setName(design.name);
+      setSavedId(options.savedId);
+      setSuggestions(options.suggestions ?? []);
+      const first = options.suggestions?.[0];
+      setRequest(first ? { sourceId: first.sourceId, destinationId: first.destinationId, protocol: first.protocol, port: first.port } : EMPTY_REQUEST);
+      if (first) {
+        setTab('simulate');
+        setRightOpen(true);
+      }
+      setSelection({ nodeId: null, edgeId: null });
+      past.current = [];
+      future.current = [];
+      setHistoryTick((t) => t + 1);
+      setLastSavedJson(JSON.stringify(design));
+      setTimeout(() => rf.fitView({ padding: 0.15, duration: 450 }), 60);
+    },
+    [rf]
+  );
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const exampleId = params.get('example');
+    const example = exampleId ? getExample(exampleId) : undefined;
+    if (example) {
+      loadDesign(example.build(), { suggestions: example.traces });
+    } else {
+      const draft = loadDraft();
+      if (draft) {
+        loadDesign(draft.design, { savedId: draft.savedId });
+        const saved = draft.savedId ? listSaved().find((s) => s.id === draft.savedId) : undefined;
+        setLastSavedJson(saved ? JSON.stringify(saved.design) : '');
+      }
+    }
+    setLoaded(true);
+  }, [loadDesign]);
+
+  /* ---------------- autosave draft ---------------- */
+  useEffect(() => {
+    if (!loaded) return;
+    const timer = setTimeout(() => {
+      const ok = saveDraft({ design: toDesign(name, nodes, edges), savedId, updatedAt: Date.now() });
+      setAutosaved(ok ? 'saved' : 'unavailable');
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [loaded, nodes, edges, name, savedId]);
+
+  /* ---------------- keep light theme while open ---------------- */
+  useEffect(() => {
+    const root = document.documentElement;
+    const wasDark = root.classList.contains('dark');
+    root.classList.remove('dark');
+    return () => {
+      if (wasDark) root.classList.add('dark');
+    };
+  }, []);
+
+  /* ---------------- engine ---------------- */
+  const key = semanticKey(nodes, edges);
+  const design = useMemo(() => toDesign(name, nodes, edges), [key, name]);
+  const topo = useMemo(() => buildTopology(design), [design]);
+  const issues = useMemo(() => validateDesign(design, topo), [design, topo]);
+  const trace = useMemo(
+    () => (request.sourceId && request.destinationId && topo.endpoints.has(request.sourceId) && topo.endpoints.has(request.destinationId) ? traceFlow(topo, request) : null),
+    [topo, request]
+  );
+
+  const traceMarks = useMemo(() => {
+    const marks = new Map<string, TraceMark>();
+    if (!trace) return marks;
+    for (const id of trace.ret?.nodeIds ?? []) marks.set(id, 'return');
+    for (const id of trace.forward?.nodeIds ?? []) marks.set(id, 'path');
+    marks.set(request.sourceId, 'source');
+    marks.set(request.destinationId, 'destination');
+    for (const id of [trace.forward?.blockedAt, trace.ret?.blockedAt, ...trace.notes.filter((n) => n.status === 'blocked').map((n) => n.nodeId)]) {
+      if (id) marks.set(id, 'blocked');
+    }
+    return marks;
+  }, [trace, request.sourceId, request.destinationId]);
+
+  const issueLevels = useMemo(() => {
+    const rank: Record<Severity, number> = { error: 0, warning: 1, info: 2 };
+    const levels = new Map<string, Severity>();
+    for (const issue of issues) {
+      if (!issue.nodeId || issue.severity === 'info') continue;
+      const current = levels.get(issue.nodeId);
+      if (!current || rank[issue.severity] < rank[current]) levels.set(issue.nodeId, issue.severity);
+    }
+    return levels;
+  }, [issues]);
+
+  const attachments = useMemo(() => {
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const map = new Map<string, Attachment[]>();
+    for (const edge of edges) {
+      if (edge.type !== 'association') continue;
+      const source = byId.get(edge.source);
+      if (!source) continue;
+      const list = map.get(edge.target) ?? [];
+      list.push({ id: source.id, kind: source.type as Attachment['kind'], name: String(source.data.name) });
+      map.set(edge.target, list);
+    }
+    return map;
+  }, [nodes, edges]);
+
+  /* ---------------- mutations ---------------- */
+  const updateNode = useCallback(
+    (id: string, patch: Record<string, unknown>) => {
+      record(`node:${id}:${Object.keys(patch).join(',')}`);
+      setNodes((list) => list.map((n) => (n.id === id ? { ...n, data: { ...n.data, ...patch } } : n)));
+    },
+    [record]
+  );
+
+  const updateEdge = useCallback(
+    (id: string, patch: Record<string, unknown>) => {
+      record(`edge:${id}`);
+      setEdges((list) => list.map((e) => (e.id === id ? { ...e, data: { ...e.data, ...patch } } : e)));
+    },
+    [record]
+  );
+
+  const removeNode = useCallback(
+    (id: string) => {
+      record();
+      const doomed = new Set([id, ...descendantsOf(nodesRef.current, id)]);
+      setNodes((list) => list.filter((n) => !doomed.has(n.id)));
+      setEdges((list) => list.filter((e) => !doomed.has(e.source) && !doomed.has(e.target)));
+      setSelection({ nodeId: null, edgeId: null });
+    },
+    [record]
+  );
+
+  const removeEdge = useCallback(
+    (id: string) => {
+      record();
+      setEdges((list) => list.filter((e) => e.id !== id));
+      setSelection((s) => (s.edgeId === id ? { nodeId: null, edgeId: null } : s));
+    },
+    [record]
+  );
+
+  const autoIp = useCallback(
+    (id: string) => {
+      const node = nodesRef.current.find((n) => n.id === id);
+      if (!node?.parentId) return toast('Place the resource in a subnet first.', 'error');
+      const ip = allocateIp(nodesRef.current, node.parentId, id);
+      if (!ip) return toast('No free addresses in this subnet.', 'error');
+      updateNode(id, { privateIp: ip });
+    },
+    [toast, updateNode]
+  );
+
+  const selectNode = useCallback(
+    (id: string) => {
+      const node = rf.getNode(id);
+      if (!node) return;
+      setNodes((list) => list.map((n) => ({ ...n, selected: n.id === id })));
+      setEdges((list) => list.map((e) => ({ ...e, selected: false })));
+      setSelection({ nodeId: id, edgeId: null });
+      const internal = rf.getInternalNode(id);
+      if (internal) {
+        const { x, y } = internal.internals.positionAbsolute;
+        const { width = 0, height = 0 } = internal.measured;
+        rf.setCenter(x + width / 2, y + height / 2, { zoom: Math.max(rf.getZoom(), 0.9), duration: 350 });
+      }
+    },
+    [rf]
+  );
+
+  /* ---------------- adding resources ---------------- */
+  const absolute = useCallback((id: string) => rf.getInternalNode(id)?.internals.positionAbsolute ?? { x: 0, y: 0 }, [rf]);
+
+  const containerAt = useCallback(
+    (point: { x: number; y: number }, kind: 'vnet' | 'subnet' | 'any', exclude = new Set<string>()) => {
+      const hits = rf
+        .getIntersectingNodes({ x: point.x, y: point.y, width: 1, height: 1 })
+        .filter((n) => !exclude.has(n.id) && (kind === 'any' ? CONTAINER_KINDS.includes(n.type as ResourceKind) : n.type === kind));
+      return hits.sort((a, b) => {
+        const sa = sizeOf(a as FlowNode);
+        const sb = sizeOf(b as FlowNode);
+        return sa.width * sa.height - sb.width * sb.height;
+      })[0] as FlowNode | undefined;
+    },
+    [rf]
+  );
+
+  const viewportCenter = useCallback(() => {
+    const pane = document.querySelector('.netsim-canvas')?.getBoundingClientRect();
+    if (!pane) return { x: 0, y: 0 };
+    return rf.screenToFlowPosition({ x: pane.left + pane.width / 2, y: pane.top + pane.height / 2 });
+  }, [rf]);
+
+  /** Ensures a subnet with `subnetName` exists in the VNet. Returns [nodes, subnetId]. */
+  const ensureSubnet = useCallback((list: FlowNode[], vnetId: string, subnetName: string): [FlowNode[], string] => {
+    const existing = list.find((n) => n.type === 'subnet' && n.parentId === vnetId && String(n.data.name) === subnetName);
+    if (existing) return [list, existing.id];
+    const siblings = list.filter((n) => n.parentId === vnetId);
+    const x = siblings.reduce((max, n) => Math.max(max, n.position.x + sizeOf(n).width), 0) + (siblings.length ? 20 : 20);
+    const id = newId('subnet');
+    const subnet: FlowNode = {
+      id,
+      type: 'subnet',
+      parentId: vnetId,
+      position: { x, y: HEADER.vnet },
+      width: CATALOG.subnet.size.width,
+      height: CATALOG.subnet.size.height,
+      zIndex: 1,
+      data: { name: subnetName, cidr: suggestSubnetCidr(list, vnetId, SPECIAL_SUBNET_PREFIX[subnetName] ?? 24), privateSubnet: true },
+    };
+    return [growToFit([...list, subnet], id), id];
+  }, []);
+
+  const addResource = useCallback(
+    (kind: ResourceKind, dropPoint?: { x: number; y: number }) => {
+      const entry = CATALOG[kind];
+      let list = nodesRef.current;
+      const point = dropPoint ?? viewportCenter();
+      const selected = selection.nodeId ? list.find((n) => n.id === selection.nodeId) : undefined;
+      const id = newId(kind);
+      const data = defaultData(kind, list) as unknown as Record<string, unknown>;
+      let newEdge: FlowEdge | null = null;
+      let note: string | null = null;
+
+      if (entry.parent === 'vnet') {
+        let vnet = dropPoint ? containerAt(point, 'vnet') : undefined;
+        if (!vnet && !dropPoint && selected) vnet = selected.type === 'vnet' ? selected : list.find((n) => n.id === selected.parentId && n.type === 'vnet');
+        if (!vnet && !dropPoint) {
+          const vnets = list.filter((n) => n.type === 'vnet');
+          if (vnets.length === 1) vnet = vnets[0];
+        }
+        if (!vnet) return toast(dropPoint ? 'Drop subnets inside a virtual network.' : 'Select a virtual network first, or drag the subnet onto one.', 'error');
+        const vnetAbs = absolute(vnet.id);
+        const siblings = list.filter((n) => n.parentId === vnet!.id);
+        const position = freeSpot(
+          list,
+          vnet.id,
+          dropPoint
+            ? { x: point.x - vnetAbs.x - 30, y: Math.max(HEADER.vnet, point.y - vnetAbs.y - 20) }
+            : { x: siblings.reduce((max, n) => Math.max(max, n.position.x + sizeOf(n).width), 0) + 20, y: HEADER.vnet },
+          entry.size
+        );
+        data.cidr = suggestSubnetCidr(list, vnet.id, 24);
+        list = [
+          ...list,
+          { id, type: kind, parentId: vnet.id, position, width: entry.size.width, height: entry.size.height, data, zIndex: 1 },
+        ];
+        list = growToFit(list, id);
+      } else if (entry.parent === 'subnet') {
+        let subnet = dropPoint ? containerAt(point, 'subnet') : undefined;
+        let vnet = dropPoint && !subnet ? containerAt(point, 'vnet') : undefined;
+        if (!dropPoint && selected) {
+          if (selected.type === 'subnet') subnet = selected;
+          else if (selected.type === 'vnet') vnet = selected;
+          else if (selected.parentId) subnet = list.find((n) => n.id === selected.parentId && n.type === 'subnet');
+        }
+        if (!subnet && !vnet && !dropPoint) {
+          const subnets = list.filter((n) => n.type === 'subnet');
+          if (subnets.length === 1) subnet = subnets[0];
+        }
+        if (subnet && entry.requiredSubnet && String(subnet.data.name) !== entry.requiredSubnet) {
+          vnet = list.find((n) => n.id === subnet!.parentId);
+          subnet = undefined;
+        }
+        if (!subnet && vnet && entry.requiredSubnet) {
+          const existed = list.some((n) => n.parentId === vnet!.id && String(n.data.name) === entry.requiredSubnet);
+          let subnetId: string;
+          [list, subnetId] = ensureSubnet(list, vnet.id, entry.requiredSubnet);
+          subnet = list.find((n) => n.id === subnetId);
+          if (!existed) note = `${entry.label} needs ${entry.requiredSubnet}, so one was added to ${String(vnet.data.name)}.`;
+        }
+        if (!subnet) {
+          return toast(
+            dropPoint ? `Drop ${entry.label.toLowerCase()}s inside a subnet.` : `Select a subnet first, or drag the ${entry.label.toLowerCase()} onto one.`,
+            'error'
+          );
+        }
+        const subnetId = subnet.id;
+        const siblings = list.filter((n) => n.parentId === subnetId);
+        const subnetAbs = list.some((n) => n.id === subnetId && rf.getInternalNode(subnetId)) ? absolute(subnetId) : null;
+        const position = freeSpot(
+          list,
+          subnetId,
+          dropPoint && subnetAbs && containerAt(point, 'subnet')?.id === subnetId
+            ? { x: point.x - subnetAbs.x - RESOURCE_SIZE.width / 2, y: Math.max(HEADER.subnet, point.y - subnetAbs.y - 34) }
+            : { x: 20 + siblings.length * (RESOURCE_SIZE.width + 8), y: HEADER.subnet + 6 },
+          RESOURCE_SIZE
+        );
+        list = [...list, { id, type: kind, parentId: subnetId, position, data, zIndex: 2 }];
+        if (IP_KINDS.includes(kind)) {
+          const ip = allocateIp(list, subnetId, id);
+          list = list.map((n) => (n.id === id ? { ...n, data: { ...n.data, privateIp: ip } } : n));
+        }
+        list = growToFit(list, id);
+      } else {
+        let position = { x: point.x - RESOURCE_SIZE.width / 2, y: point.y - 40 };
+        if (kind === 'vnet') {
+          data.addressSpaces = [nextVnetSpace(list)];
+          position = { x: point.x - entry.size.width / 2, y: point.y - entry.size.height / 2 };
+        }
+        if (ATTACHABLE_KINDS.includes(kind)) {
+          const allowedTargets = kind === 'nsg' ? ['subnet', 'vm', 'nva'] : ['subnet'];
+          let target: FlowNode | undefined;
+          if (dropPoint) {
+            target = rf
+              .getIntersectingNodes({ x: point.x, y: point.y, width: 1, height: 1 })
+              .filter((n) => allowedTargets.includes(n.type as string))
+              .sort((a, b) => sizeOf(a as FlowNode).width * sizeOf(a as FlowNode).height - sizeOf(b as FlowNode).width * sizeOf(b as FlowNode).height)[0] as FlowNode | undefined;
+          } else if (selected && allowedTargets.includes(selected.type as string)) {
+            target = selected;
+          }
+          if (target) {
+            // Park the attachable just outside the VNet, level with the target.
+            let vnetId = target.parentId;
+            while (vnetId && list.find((n) => n.id === vnetId)?.type !== 'vnet') vnetId = list.find((n) => n.id === vnetId)?.parentId;
+            const targetAbs = absolute(target.id);
+            if (vnetId) {
+              const vnetAbs = absolute(vnetId);
+              const vnetNode = list.find((n) => n.id === vnetId)!;
+              position = freeSpot(list, undefined, { x: vnetAbs.x + sizeOf(vnetNode).width + 50, y: targetAbs.y }, RESOURCE_SIZE, 'down');
+            } else {
+              position = { x: targetAbs.x + 140, y: targetAbs.y };
+            }
+            newEdge = { id: newId('edge'), type: 'association', source: id, target: target.id, data: {}, zIndex: 3 };
+            note = `${String(data.name)} attached to ${String(target.data.name)}.`;
+          }
+        }
+        if (!newEdge) position = freeSpot(list, undefined, position, kind === 'vnet' ? entry.size : RESOURCE_SIZE);
+        list = [...list, { id, type: kind, position, data, zIndex: kind === 'vnet' ? 0 : 2, ...(kind === 'vnet' ? { width: entry.size.width, height: entry.size.height } : {}) }];
+      }
+
+      record();
+      setNodes(sortParentsFirst(list.map((n) => ({ ...n, selected: n.id === id }))));
+      if (newEdge) {
+        const edge = newEdge;
+        setEdges((current) => [
+          ...current.filter(
+            (e) => !(e.type === 'association' && e.target === edge.target && nodesRef.current.find((n) => n.id === e.source)?.type === kind)
+          ),
+          edge,
+        ]);
+      }
+      setSelection({ nodeId: id, edgeId: null });
+      if (tab === 'issues') setTab('inspect');
+      if (note) toast(note, 'success');
+    },
+    [absolute, containerAt, ensureSubnet, record, rf, selection.nodeId, tab, toast, viewportCenter]
+  );
+
+  const onDragOver = useCallback((event: DragEvent) => {
+    if (event.dataTransfer.types.includes(DRAG_MIME)) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+    }
+  }, []);
+
+  const onDrop = useCallback(
+    (event: DragEvent) => {
+      const kind = event.dataTransfer.getData(DRAG_MIME) as ResourceKind;
+      if (!kind || !CATALOG[kind]) return;
+      event.preventDefault();
+      addResource(kind, rf.screenToFlowPosition({ x: event.clientX, y: event.clientY }));
+    },
+    [addResource, rf]
+  );
+
+  /* ---------------- React Flow handlers ---------------- */
+  const onNodesChange = useCallback(
+    (changes: NodeChange<FlowNode>[]) => {
+      const isResize = changes.some((c) => c.type === 'dimensions' && c.resizing);
+      if (isResize && !resizing.current) {
+        resizing.current = true;
+        record();
+      }
+      if (changes.some((c) => c.type === 'dimensions' && c.resizing === false)) resizing.current = false;
+      if (changes.some((c) => c.type === 'remove')) record();
+      setNodes((list) => {
+        let next = applyNodeChanges(changes, list);
+        const removed = changes.filter((c) => c.type === 'remove').map((c) => c.id);
+        if (removed.length > 0) {
+          const doomed = new Set(removed.flatMap((id) => [id, ...descendantsOf(list, id)]));
+          next = next.filter((n) => !doomed.has(n.id));
+          setEdges((current) => current.filter((e) => !doomed.has(e.source) && !doomed.has(e.target)));
+        }
+        return next;
+      });
+    },
+    [record]
+  );
+
+  const onEdgesChange = useCallback(
+    (changes: EdgeChange<FlowEdge>[]) => {
+      if (changes.some((c) => c.type === 'remove')) record();
+      setEdges((list) => applyEdgeChanges(changes, list));
+    },
+    [record]
+  );
+
+  const onConnect = useCallback(
+    (connection: Connection) => {
+      const list = nodesRef.current;
+      const source = list.find((n) => n.id === connection.source);
+      const target = list.find((n) => n.id === connection.target);
+      if (!source || !target || source.id === target.id) return;
+      const inferred = inferEdge(source.type as ResourceKind, target.type as ResourceKind);
+      if ('error' in inferred) return toast(inferred.error, 'error');
+      const [from, to] = inferred.swap ? [target, source] : [source, target];
+      const exists = edgesRef.current.some(
+        (e) => e.type === inferred.kind && ((e.source === from.id && e.target === to.id) || (e.source === to.id && e.target === from.id))
+      );
+      if (exists) return toast('Those two are already connected.', 'error');
+      const defaults: Record<EdgeKind, Record<string, unknown>> = {
+        peering: { allowForwardedTraffic: true, gatewayTransit: 'none' },
+        vpn: { enabled: true },
+        expressroute: { enabled: true },
+        association: {},
+      };
+      record();
+      const edge: FlowEdge = {
+        id: newId('edge'),
+        type: inferred.kind,
+        source: from.id,
+        target: to.id,
+        data: defaults[inferred.kind],
+        zIndex: inferred.kind === 'association' ? 3 : 4,
+      };
+      setEdges((current) => {
+        let next = current;
+        if (inferred.kind === 'association') {
+          // A subnet or NIC holds one NSG, one route table and one NAT gateway.
+          const replaced = current.filter((e) => e.type === 'association' && e.target === to.id && list.find((n) => n.id === e.source)?.type === from.type);
+          if (replaced.length) toast(`Replaced ${replaced.map((e) => String(list.find((n) => n.id === e.source)?.data.name)).join(', ')} on ${String(to.data.name)}.`);
+          next = current.filter((e) => !replaced.includes(e));
+        }
+        return [...next, edge];
+      });
+      if (inferred.kind === 'peering') toast('Peered. Select the link to set forwarding and gateway transit.', 'success');
+    },
+    [record, toast]
+  );
+
+  const onNodeDragStart = useCallback(
+    (_: unknown, node: FlowNode) => {
+      record();
+      dragStart.current = { id: node.id, position: node.position };
+    },
+    [record]
+  );
+
+  const onNodeDragStop = useCallback(
+    (_: unknown, node: FlowNode) => {
+      const entry = CATALOG[node.type as ResourceKind];
+      if (!entry?.parent) return;
+      const internal = rf.getInternalNode(node.id);
+      if (!internal) return;
+      const abs = internal.internals.positionAbsolute;
+      const size = { width: internal.measured.width ?? 0, height: internal.measured.height ?? 0 };
+      const center = { x: abs.x + size.width / 2, y: abs.y + Math.min(size.height / 2, 34) };
+      const exclude = new Set([node.id, ...descendantsOf(nodesRef.current, node.id)]);
+      const target = containerAt(center, entry.parent, exclude);
+
+      if (!target) {
+        const start = dragStart.current;
+        if (start?.id === node.id) setNodes((list) => list.map((n) => (n.id === node.id ? { ...n, position: start.position } : n)));
+        toast(`${entry.label} must stay inside a ${entry.parent === 'vnet' ? 'virtual network' : 'subnet'}.`, 'error');
+        return;
+      }
+      if (target.id === node.parentId) {
+        setNodes((list) => growToFit(list, node.id));
+        return;
+      }
+      const targetAbs = absolute(target.id);
+      setNodes((list) => {
+        let next = list.map((n) =>
+          n.id === node.id ? { ...n, parentId: target.id, position: { x: abs.x - targetAbs.x, y: abs.y - targetAbs.y } } : n
+        );
+        if (IP_KINDS.includes(node.type as ResourceKind)) {
+          const cidr = parseCidr(String(target.data.cidr ?? ''));
+          const ip = parseIp(String(node.data.privateIp ?? ''));
+          if (cidr && (ip === null || !cidrContainsIp(cidr, ip))) {
+            const fresh = allocateIp(next, target.id, node.id);
+            next = next.map((n) => (n.id === node.id ? { ...n, data: { ...n.data, privateIp: fresh } } : n));
+          }
+        }
+        return growToFit(sortParentsFirst(next), node.id);
+      });
+      toast(`Moved ${String(node.data.name)} to ${String(target.data.name)}.`);
+    },
+    [absolute, containerAt, rf, toast]
+  );
+
+  const onSelectionChange = useCallback(({ nodes: selNodes, edges: selEdges }: OnSelectionChangeParams<FlowNode, FlowEdge>) => {
+    const nodeId = selNodes[0]?.id ?? null;
+    const edgeId = nodeId ? null : selEdges[0]?.id ?? null;
+    setSelection((current) => (current.nodeId === nodeId && current.edgeId === edgeId ? current : { nodeId, edgeId }));
+    if (nodeId || edgeId) setTab((current) => (current === 'issues' ? 'inspect' : current));
+  }, []);
+
+  /* ---------------- rename ---------------- */
+  const sim: SimContextValue = useMemo(
+    () => ({
+      traceMarks,
+      issueLevels,
+      attachments,
+      renamingId,
+      startRename: setRenamingId,
+      rename: (id, value) => {
+        if (value !== null && value.trim()) updateNode(id, { name: value.trim() });
+        setRenamingId(null);
+      },
+    }),
+    [traceMarks, issueLevels, attachments, renamingId, updateNode]
+  );
+
+  /* ---------------- keyboard ---------------- */
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement;
+      if (target.closest('input, textarea, select, [contenteditable]')) return;
+      const mod = event.metaKey || event.ctrlKey;
+      if (mod && event.key.toLowerCase() === 'z') {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+      } else if (mod && event.key.toLowerCase() === 'y') {
+        event.preventDefault();
+        redo();
+      } else if (event.key === 'F2' && selection.nodeId) {
+        setRenamingId(selection.nodeId);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [undo, redo, selection.nodeId]);
+
+  /* ---------------- design-level actions ---------------- */
+  const isDirty = nodes.length > 0 && JSON.stringify(design) !== lastSavedJson;
+
+  const guarded = useCallback(
+    (title: string, action: () => void) => {
+      if (isDirty) setModal({ type: 'replace', action, title });
+      else action();
+    },
+    [isDirty]
+  );
+
+  const saveCurrent = useCallback(() => {
+    const id = savedId ?? newId('design');
+    const current = toDesign(nameRef.current, nodesRef.current, edgesRef.current);
+    if (upsertSaved({ id, design: current, updatedAt: Date.now() })) {
+      setSavedId(id);
+      setLastSavedJson(JSON.stringify(current));
+      toast(`Saved “${current.name}” to My designs.`, 'success');
+      return true;
+    }
+    toast('Could not save: browser storage is unavailable.', 'error');
+    return false;
+  }, [savedId, toast]);
+
+  const startNew = () =>
+    guarded('Start a new design?', () => {
+      loadDesign({ version: 1, name: 'Untitled network', nodes: [], edges: [] });
+      window.history.replaceState(null, '', window.location.pathname);
+    });
+
+  const openExample = (id: string) => {
+    const example = getExample(id);
+    if (!example) return;
+    guarded(`Open “${example.title}”?`, () => {
+      loadDesign(example.build(), { suggestions: example.traces });
+      window.history.replaceState(null, '', `${window.location.pathname}?example=${example.id}`);
+    });
+  };
+
+  const exportJson = () => {
+    const blob = new Blob([JSON.stringify(toDesign(name, nodes, edges), null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'network'}.azurehub-network.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const importJson = async (file: File) => {
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!isDesign(parsed)) throw new Error('not a design');
+      guarded('Replace the canvas with the imported design?', () => {
+        loadDesign(parsed);
+        toast(`Imported “${parsed.name}”.`, 'success');
+      });
+    } catch {
+      toast('That file is not an Azure Hub network design.', 'error');
+    }
+  };
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void document.documentElement.requestFullscreen?.().catch(() => toast('Fullscreen is not available here.'));
+  };
+
+  /* ---------------- render ---------------- */
+  const selectedNode = selection.nodeId ? nodes.find((n) => n.id === selection.nodeId) ?? null : null;
+  const selectedEdge = selection.edgeId ? edges.find((e) => e.id === selection.edgeId) ?? null : null;
+  const errorCount = issues.filter((i) => i.severity === 'error').length;
+  const warningCount = issues.filter((i) => i.severity === 'warning').length;
+
+  const tabs: { id: Tab; label: string; badge?: number; badgeTone?: string }[] = [
+    { id: 'inspect', label: 'Inspect' },
+    { id: 'simulate', label: 'Simulate' },
+    { id: 'routes', label: 'Routes' },
+    {
+      id: 'issues',
+      label: 'Issues',
+      badge: errorCount + warningCount || undefined,
+      badgeTone: errorCount ? 'bg-rose-500 text-white' : 'bg-amber-400 text-white',
+    },
+  ];
+
+  return (
+    <SimContext.Provider value={sim}>
+      <div className="netsim-root fixed inset-0 flex flex-col bg-[#f7f8fa] text-slate-800">
+        {/* ---------- Top bar ---------- */}
+        <header className="relative z-20 flex h-14 shrink-0 items-center gap-2 border-b border-slate-200/70 bg-white/90 px-3 backdrop-blur">
+          <Link
+            href="/"
+            className="flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-[13px] font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+          >
+            <ArrowLeftIcon /> Azure Hub
+          </Link>
+          <span className="h-6 w-px bg-slate-200" />
+          <IconButton label={leftOpen ? 'Hide resources' : 'Show resources'} onClick={() => setLeftOpen((v) => !v)} active={leftOpen}>
+            <PanelIcon side="left" />
+          </IconButton>
+          <div className="ml-1 flex min-w-0 items-center gap-2">
+            <span className="hidden items-center gap-2 text-[13px] font-bold text-slate-800 sm:flex">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-sky-400 to-indigo-500 text-white shadow-sm">
+                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
+                  <circle cx="5" cy="12" r="2" />
+                  <circle cx="19" cy="6" r="2" />
+                  <circle cx="19" cy="18" r="2" />
+                  <path d="M7 11l10-4M7 13l10 4" />
+                </svg>
+              </span>
+              Network Simulator
+            </span>
+            <span className="hidden text-slate-300 sm:inline">/</span>
+            <input
+              value={name}
+              onChange={(e) => {
+                record('name');
+                setName(e.target.value);
+              }}
+              aria-label="Design name"
+              className="w-56 min-w-0 truncate rounded-lg border border-transparent bg-transparent px-2 py-1 text-[13px] font-semibold text-slate-600 outline-none transition hover:border-slate-200 focus:border-sky-300 focus:bg-white focus:ring-4 focus:ring-sky-100"
+            />
+            <span className="hidden whitespace-nowrap text-[11.5px] text-slate-400 lg:inline">
+              {autosaved === 'unavailable' ? 'Browser storage unavailable' : isDirty ? 'Draft saved in this browser' : savedId ? 'Saved' : ''}
+            </span>
+          </div>
+
+          <div className="ml-auto flex items-center gap-1">
+            <IconButton label="Undo (Ctrl+Z)" onClick={undo} disabled={past.current.length === 0}>
+              <UndoIcon />
+            </IconButton>
+            <IconButton label="Redo (Ctrl+Shift+Z)" onClick={redo} disabled={future.current.length === 0}>
+              <RedoIcon />
+            </IconButton>
+            <span className="mx-1 h-6 w-px bg-slate-200" />
+            <Menu
+              width="w-80"
+              align="right"
+              trigger={({ toggle, open }) => (
+                <Button variant="ghost" onClick={toggle} className={open ? 'bg-slate-100' : ''}>
+                  <BookIcon /> Examples
+                </Button>
+              )}
+            >
+              {(close) => (
+                <div>
+                  {EXAMPLES.map((example) => (
+                    <button
+                      key={example.id}
+                      type="button"
+                      onClick={() => {
+                        close();
+                        openExample(example.id);
+                      }}
+                      className="block w-full rounded-xl px-3 py-2.5 text-left transition hover:bg-slate-100"
+                    >
+                      <span className="block text-[13px] font-semibold text-slate-700">{example.title}</span>
+                      <span className="block text-[12px] leading-snug text-slate-400">{example.description}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </Menu>
+            <Button variant="ghost" onClick={startNew}>
+              <PlusIcon /> New
+            </Button>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setSavedList(listSaved());
+                setModal({ type: 'designs' });
+              }}
+            >
+              <FileIcon /> My designs
+            </Button>
+            <Button variant="primary" onClick={saveCurrent} disabled={nodes.length === 0}>
+              <SaveIcon /> Save
+            </Button>
+            <Menu
+              align="right"
+              trigger={({ toggle, open }) => (
+                <IconButton label="More" onClick={toggle} active={open}>
+                  <DotsIcon />
+                </IconButton>
+              )}
+            >
+              {(close) => (
+                <div>
+                  <MenuItem
+                    onClick={() => {
+                      close();
+                      exportJson();
+                    }}
+                  >
+                    <DownloadIcon /> Export JSON
+                  </MenuItem>
+                  <MenuItem
+                    onClick={() => {
+                      close();
+                      fileInput.current?.click();
+                    }}
+                  >
+                    <UploadIcon /> Import JSON
+                  </MenuItem>
+                  <div className="my-1 h-px bg-slate-100" />
+                  <MenuItem disabled hint={<SoonBadge />}>
+                    <ShareIcon /> Copy share link
+                  </MenuItem>
+                  <MenuItem disabled hint={<SoonBadge />}>
+                    <CodeIcon /> Export Bicep
+                  </MenuItem>
+                  <div className="my-1 h-px bg-slate-100" />
+                  <MenuItem
+                    onClick={() => {
+                      close();
+                      toggleFullscreen();
+                    }}
+                  >
+                    <ExpandIcon /> Toggle fullscreen
+                  </MenuItem>
+                </div>
+              )}
+            </Menu>
+            <IconButton label={rightOpen ? 'Hide results panel' : 'Show results panel'} onClick={() => setRightOpen((v) => !v)} active={rightOpen}>
+              <PanelIcon side="right" />
+            </IconButton>
+          </div>
+          <input
+            ref={fileInput}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void importJson(file);
+              e.target.value = '';
+            }}
+          />
+        </header>
+
+        <div className="relative flex min-h-0 flex-1">
+          {/* ---------- Palette ---------- */}
+          <aside
+            className={cx(
+              'z-10 shrink-0 overflow-hidden border-r border-slate-200/70 bg-white transition-[width] duration-300 ease-out',
+              leftOpen ? 'w-[284px]' : 'w-0 border-r-0'
+            )}
+          >
+            <div className="h-full w-[284px]">
+              <Palette onAdd={(kind) => addResource(kind)} />
+            </div>
+          </aside>
+
+          {/* ---------- Canvas ---------- */}
+          <main className="netsim-canvas relative min-w-0 flex-1 bg-white" onDragOver={onDragOver} onDrop={onDrop}>
+            <ReactFlow<FlowNode, FlowEdge>
+              nodes={nodes}
+              edges={edges}
+              nodeTypes={NODE_TYPES}
+              edgeTypes={EDGE_TYPES}
+              onNodesChange={onNodesChange}
+              onEdgesChange={onEdgesChange}
+              onConnect={onConnect}
+              onNodeDragStart={onNodeDragStart}
+              onNodeDragStop={onNodeDragStop}
+              onSelectionChange={onSelectionChange}
+              onPaneClick={() => setRenamingId(null)}
+              isValidConnection={(c) => c.source !== c.target}
+              connectionLineStyle={{ stroke: '#0ea5e9', strokeWidth: 2, strokeDasharray: '6 5' }}
+              deleteKeyCode={['Delete', 'Backspace']}
+              snapToGrid
+              snapGrid={[8, 8]}
+              minZoom={0.15}
+              maxZoom={2}
+              fitView
+              fitViewOptions={{ padding: 0.2 }}
+              proOptions={{ hideAttribution: false }}
+            >
+              <Background id="minor" variant={BackgroundVariant.Lines} gap={24} color="#f1f3f7" lineWidth={1} />
+              <Background id="major" variant={BackgroundVariant.Lines} gap={120} color="#e6e9ef" lineWidth={1} />
+              <Controls position="bottom-left" showInteractive={false} />
+              <MiniMap
+                position="bottom-right"
+                pannable
+                zoomable
+                maskColor="rgba(241,245,249,0.7)"
+                nodeBorderRadius={8}
+                nodeColor={(n) => (n.type === 'vnet' ? colorOf((n.data.color as ColorId) ?? 'sky').tint : n.type === 'subnet' ? '#ffffff' : '#94a3b8')}
+                nodeStrokeColor={(n) => (n.type === 'vnet' ? colorOf((n.data.color as ColorId) ?? 'sky').accent : '#cbd5e1')}
+                className="!rounded-2xl !border !border-slate-200 !shadow-sm"
+              />
+              <PathOverlay result={trace} nodes={nodes} />
+            </ReactFlow>
+
+            {trace && (
+              <div className="pointer-events-none absolute left-1/2 top-4 z-10 flex -translate-x-1/2 justify-center">
+                <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-slate-200 bg-white/95 py-1.5 pl-3 pr-1.5 text-[12.5px] shadow-[0_8px_30px_-12px_rgba(15,23,42,0.3)] backdrop-blur">
+                  <span
+                    className={cx(
+                      'h-2 w-2 rounded-full',
+                      trace.verdict === 'allowed' ? 'bg-emerald-500' : trace.verdict === 'asymmetric' ? 'bg-amber-500' : 'bg-rose-500'
+                    )}
+                  />
+                  <span className="max-w-[46ch] truncate font-semibold text-slate-700">{trace.headline}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTab('simulate');
+                      setRightOpen(true);
+                    }}
+                    className="rounded-full px-2 py-0.5 font-semibold text-sky-600 hover:bg-sky-50"
+                  >
+                    Details
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRequest(EMPTY_REQUEST)}
+                    className="rounded-full px-2 py-0.5 font-semibold text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {loaded && nodes.length === 0 && (
+              <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">
+                <div className="pointer-events-auto w-full max-w-xl rounded-[28px] border border-slate-200/80 bg-white/95 p-8 shadow-[0_24px_80px_-28px_rgba(15,23,42,0.35)] backdrop-blur">
+                  <div className="flex -space-x-2">
+                    {(['vnet', 'subnet', 'vm', 'firewall', 'nsg', 'routeTable'] as ResourceKind[]).map((kind) => (
+                      <span key={kind} className="flex h-10 w-10 items-center justify-center rounded-2xl border border-slate-200 bg-white shadow-sm">
+                        <KindIcon kind={kind} className="h-5 w-5" />
+                      </span>
+                    ))}
+                  </div>
+                  <h1 className="mt-5 text-[22px] font-bold tracking-tight text-slate-900">Design an Azure network and watch the traffic</h1>
+                  <p className="mt-2 text-[14px] leading-relaxed text-slate-500">
+                    Drag virtual networks, subnets, firewalls, NSGs and route tables onto the canvas. Then pick a source and a destination to see the route each packet takes, and where it gets blocked.
+                  </p>
+                  <div className="mt-5 flex flex-wrap gap-2">
+                    <Button variant="primary" onClick={() => addResource('vnet')}>
+                      <PlusIcon /> Add a virtual network
+                    </Button>
+                    {EXAMPLES.slice(0, 3).map((example) => (
+                      <Button key={example.id} onClick={() => openExample(example.id)}>
+                        <PlayIcon /> {example.title}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Toasts */}
+            <div className="pointer-events-none absolute bottom-5 left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-2">
+              {toasts.map((t) => (
+                <div
+                  key={t.id}
+                  className={cx(
+                    'netsim-toast pointer-events-auto max-w-md rounded-2xl px-4 py-2.5 text-[13px] font-medium shadow-[0_12px_40px_-12px_rgba(15,23,42,0.4)]',
+                    t.tone === 'error' ? 'bg-rose-600 text-white' : t.tone === 'success' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200'
+                  )}
+                >
+                  {t.text}
+                </div>
+              ))}
+            </div>
+          </main>
+
+          {/* ---------- Results panel ---------- */}
+          <aside
+            className={cx(
+              'z-10 flex shrink-0 flex-col overflow-hidden border-l border-slate-200/70 bg-white transition-[width] duration-300 ease-out',
+              rightOpen ? 'w-[384px]' : 'w-0 border-l-0'
+            )}
+          >
+            <div className="flex h-full w-[384px] flex-col">
+              <nav className="flex shrink-0 gap-1 border-b border-slate-100 px-3 pb-2 pt-3">
+                {tabs.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setTab(t.id)}
+                    className={cx(
+                      'relative flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[13px] font-semibold transition',
+                      tab === t.id ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
+                    )}
+                  >
+                    {t.label}
+                    {t.badge !== undefined && (
+                      <span className={cx('min-w-[18px] rounded-full px-1.5 text-center text-[10.5px] font-bold leading-[18px]', t.badgeTone)}>{t.badge}</span>
+                    )}
+                  </button>
+                ))}
+              </nav>
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                {tab === 'inspect' && (
+                  <InspectPanel
+                    node={selectedNode}
+                    edge={selectedEdge}
+                    nodes={nodes}
+                    edges={edges}
+                    updateNode={updateNode}
+                    updateEdge={updateEdge}
+                    removeNode={removeNode}
+                    removeEdge={removeEdge}
+                    autoIp={autoIp}
+                    selectNode={selectNode}
+                  />
+                )}
+                {tab === 'simulate' && (
+                  <SimulatePanel nodes={nodes} request={request} onChange={setRequest} result={trace} suggestions={suggestions} onSelectNode={selectNode} />
+                )}
+                {tab === 'routes' && <RoutesPanel topo={topo} selected={selectedNode} onSelectNode={selectNode} />}
+                {tab === 'issues' && <IssuesPanel issues={issues} onSelectNode={selectNode} />}
+              </div>
+            </div>
+          </aside>
+        </div>
+
+        {/* ---------- Modals ---------- */}
+        {modal?.type === 'replace' && (
+          <Modal
+            title={modal.title}
+            onClose={() => setModal(null)}
+            footer={
+              <>
+                <Button variant="ghost" onClick={() => setModal(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="danger"
+                  onClick={() => {
+                    setModal(null);
+                    modal.action();
+                  }}
+                >
+                  Discard changes
+                </Button>
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    if (saveCurrent()) {
+                      setModal(null);
+                      modal.action();
+                    }
+                  }}
+                >
+                  Save, then continue
+                </Button>
+              </>
+            }
+          >
+            <p className="text-[14px] leading-relaxed text-slate-500">
+              “{name}” has changes that are not in My designs. The draft in this browser will be replaced.
+            </p>
+          </Modal>
+        )}
+        {modal?.type === 'designs' && (
+          <Modal title="My designs" onClose={() => setModal(null)} width="max-w-xl">
+            <p className="mb-4 text-[13px] leading-relaxed text-slate-400">
+              Stored in this browser only. Your current canvas is always kept as a draft, even if you never press Save.
+            </p>
+            {savedList.length === 0 && <p className="rounded-2xl bg-slate-50 px-4 py-6 text-center text-[13px] text-slate-400">No saved designs yet.</p>}
+            <div className="space-y-2">
+              {savedList.map((item) => (
+                <div key={item.id} className={cx('flex items-center gap-3 rounded-2xl border px-4 py-3', item.id === savedId ? 'border-sky-200 bg-sky-50/50' : 'border-slate-200')}>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[14px] font-semibold text-slate-700">{item.design.name}</p>
+                    <p className="text-[12px] text-slate-400">
+                      {item.design.nodes.length} resources · {new Date(item.updatedAt).toLocaleString()}
+                      {item.id === savedId && ' · open now'}
+                    </p>
+                  </div>
+                  <Button
+                    onClick={() => {
+                      setModal(null);
+                      guarded(`Open “${item.design.name}”?`, () => loadDesign(item.design, { savedId: item.id }));
+                    }}
+                  >
+                    Open
+                  </Button>
+                  <IconButton
+                    label="Delete"
+                    onClick={() => {
+                      deleteSaved(item.id);
+                      setSavedList(listSaved());
+                      if (item.id === savedId) setSavedId(undefined);
+                    }}
+                    className="hover:bg-rose-50 hover:text-rose-500"
+                  >
+                    <TrashIcon />
+                  </IconButton>
+                </div>
+              ))}
+            </div>
+          </Modal>
+        )}
+
+        <style jsx global>{`
+          .netsim-root .react-flow__node {
+            font-family: inherit;
+          }
+          .netsim-root .react-flow__pane {
+            cursor: default;
+          }
+          .netsim-root .react-flow__pane.dragging {
+            cursor: grabbing;
+          }
+          .netsim-source {
+            width: 12px !important;
+            height: 12px !important;
+            right: -7px !important;
+            background: #fff !important;
+            border: 2px solid #0ea5e9 !important;
+            opacity: 0;
+            transition: opacity 150ms ease, transform 150ms ease;
+            z-index: 5;
+          }
+          .netsim-source:hover {
+            transform: translate(0, -50%) scale(1.25);
+          }
+          .react-flow__node:hover .netsim-source,
+          .react-flow__node.selected .netsim-source {
+            opacity: 1;
+          }
+          .netsim-target {
+            position: absolute !important;
+            inset: 0 !important;
+            left: 0 !important;
+            top: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
+            min-width: 0 !important;
+            min-height: 0 !important;
+            transform: none !important;
+            border: 0 !important;
+            background: transparent !important;
+            opacity: 0;
+            pointer-events: none !important;
+          }
+          .netsim-target-active {
+            pointer-events: all !important;
+            opacity: 1;
+          }
+          .netsim-target-active:hover,
+          .netsim-target-active.connectingto {
+            background: rgba(14, 165, 233, 0.08) !important;
+            outline: 2px dashed #38bdf8;
+            outline-offset: 2px;
+          }
+          .netsim-resize-handle {
+            width: 10px !important;
+            height: 10px !important;
+            border-radius: 4px !important;
+            background: #fff !important;
+            border: 1.5px solid #0ea5e9 !important;
+          }
+          .netsim-resize-line {
+            border-color: rgba(14, 165, 233, 0.35) !important;
+          }
+          .netsim-root .react-flow__controls {
+            border-radius: 14px;
+            overflow: hidden;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 8px 24px -12px rgba(15, 23, 42, 0.25);
+          }
+          .netsim-root .react-flow__controls-button {
+            width: 32px;
+            height: 32px;
+            border-bottom: 1px solid #f1f5f9;
+            color: #475569;
+          }
+          .netsim-root .react-flow__edge.selected .react-flow__edge-path {
+            stroke: #0ea5e9 !important;
+          }
+          .netsim-root .react-flow__attribution {
+            background: transparent;
+            opacity: 0.5;
+          }
+          .netsim-flow {
+            animation: netsim-dash 0.9s linear infinite;
+          }
+          @keyframes netsim-dash {
+            to {
+              stroke-dashoffset: -36;
+            }
+          }
+          .netsim-pulse {
+            animation: netsim-pulse 1.6s ease-in-out infinite;
+          }
+          @keyframes netsim-pulse {
+            0%,
+            100% {
+              box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.35);
+            }
+            50% {
+              box-shadow: 0 0 0 10px rgba(244, 63, 94, 0);
+            }
+          }
+          .netsim-toast {
+            animation: netsim-toast-in 220ms ease-out;
+          }
+          @keyframes netsim-toast-in {
+            from {
+              opacity: 0;
+              transform: translateY(8px) scale(0.98);
+            }
+          }
+        `}</style>
+      </div>
+    </SimContext.Provider>
+  );
+}
+
+export default function Simulator() {
+  return (
+    <ReactFlowProvider>
+      <SimulatorInner />
+    </ReactFlowProvider>
+  );
+}

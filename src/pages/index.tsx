@@ -69,6 +69,20 @@ const TOOLS = [
     ),
   },
   {
+    title: 'Network Simulator',
+    description: 'Design VNets on a canvas and trace packets through routes, NSGs and firewalls.',
+    href: '/tools/network-simulator/',
+    accent: 'bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400',
+    icon: (
+      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
+        <circle cx="5" cy="12" r="2.25" />
+        <circle cx="19" cy="5.5" r="2.25" />
+        <circle cx="19" cy="18.5" r="2.25" />
+        <path d="M7.1 11l9.8-4.4M7.1 13l9.8 4.4" />
+      </svg>
+    ),
+  },
+  {
     title: 'VM Pricing',
     description: 'Compare Azure VM prices and specs across regions, sizes, and commitment terms.',
     href: '/tools/vm-pricing/',

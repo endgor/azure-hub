@@ -7,6 +7,7 @@ export type IconKey =
   | 'privateDns'
   | 'tenant'
   | 'subnet'
+  | 'networkSim'
   | 'vmPricing'
   | 'rbac'
   | 'entraId'
@@ -105,6 +106,22 @@ export const ICONS: Record<IconKey, (active: boolean) => ReactElement> = {
         fill="currentColor"
         d="M5 3a2 2 0 00-2 2v5h18V5a2 2 0 00-2-2H5zm16 9H3v5a2 2 0 002 2h6v-3H9a1 1 0 110-2h6a1 1 0 010 2h-2v3h6a2 2 0 002-2v-5z"
       />
+    </svg>
+  ),
+  networkSim: (active: boolean) => (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      className={`h-5 w-5 transition-colors ${active ? 'text-slate-700 dark:text-slate-300' : 'text-current'}`}
+    >
+      <circle cx="5" cy="12" r="2.25" />
+      <circle cx="19" cy="5.5" r="2.25" />
+      <circle cx="19" cy="18.5" r="2.25" />
+      <path d="M7.1 11l9.8-4.4M7.1 13l9.8 4.4" />
     </svg>
   ),
   rbac: (active: boolean) => (
