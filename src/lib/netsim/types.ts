@@ -18,6 +18,8 @@ export type ResourceKind =
   | 'erGateway'
   | 'bastion'
   | 'privateEndpoint'
+  | 'loadBalancer'
+  | 'appGateway'
   | 'nsg'
   | 'routeTable'
   | 'natGateway'
@@ -33,6 +35,8 @@ export type EndpointKind =
   | 'erGateway'
   | 'bastion'
   | 'privateEndpoint'
+  | 'loadBalancer'
+  | 'appGateway'
   | 'onPremises'
   | 'internet';
 
@@ -74,6 +78,22 @@ export interface FirewallRule {
   source: string;
   destination: string;
   destinationPorts: string;
+}
+
+export interface LbRule {
+  id: string;
+  name: string;
+  /** `All` is an HA ports rule (internal load balancers only): every protocol and port. */
+  protocol: 'TCP' | 'UDP' | 'All';
+  frontendPort: number;
+  backendPort: number;
+}
+
+export interface Listener {
+  id: string;
+  name: string;
+  protocol: 'HTTP' | 'HTTPS';
+  port: number;
 }
 
 interface Base {
@@ -127,6 +147,27 @@ export interface PrivateEndpointData extends Base {
   networkPolicies: boolean;
 }
 
+/**
+ * Standard load balancer. Inside a subnet it has an internal (private) frontend;
+ * on the canvas root it is public. Backends are linked with `backend` edges.
+ */
+export interface LoadBalancerData extends Base {
+  privateIp: string;
+  publicFrontendIp: string;
+  rules: LbRule[];
+  /** Outbound rule: backends get internet egress through the public frontend. */
+  outboundSnat: boolean;
+}
+
+/** Application Gateway v2: a layer-7 proxy in its own subnet. */
+export interface AppGatewayData extends Base {
+  privateIp: string;
+  publicFrontend: boolean;
+  listeners: Listener[];
+  backendPort: number;
+  waf: boolean;
+}
+
 export interface NsgData extends Base {
   rules: NsgRule[];
 }
@@ -159,6 +200,8 @@ export interface DataByKind {
   erGateway: GatewayData;
   bastion: BastionData;
   privateEndpoint: PrivateEndpointData;
+  loadBalancer: LoadBalancerData;
+  appGateway: AppGatewayData;
   nsg: NsgData;
   routeTable: RouteTableData;
   natGateway: NatGatewayData;
@@ -178,7 +221,7 @@ export interface DesignNode<K extends ResourceKind = ResourceKind> {
   data: DataByKind[K];
 }
 
-export type EdgeKind = 'peering' | 'vpn' | 'expressroute' | 'association';
+export type EdgeKind = 'peering' | 'vpn' | 'expressroute' | 'association' | 'backend';
 
 export interface PeeringData {
   allowForwardedTraffic: boolean;
@@ -197,6 +240,7 @@ export interface EdgeDataByKind {
   vpn: ConnectionData;
   expressroute: ConnectionData;
   association: AssociationData;
+  backend: AssociationData;
 }
 
 export interface DesignEdge<K extends EdgeKind = EdgeKind> {

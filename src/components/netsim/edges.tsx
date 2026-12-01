@@ -37,6 +37,7 @@ const STYLE = {
   vpn: { stroke: '#f59e0b', strokeWidth: 2.25, strokeDasharray: '7 5' },
   expressroute: { stroke: '#f97316', strokeWidth: 3.5 },
   association: { stroke: '#94a3b8', strokeWidth: 1.5, strokeDasharray: '2 5', strokeLinecap: 'round' as const },
+  backend: { stroke: '#2dd4bf', strokeWidth: 1.75, strokeDasharray: '6 4', strokeLinecap: 'round' as const },
 };
 
 export const FloatingEdge = memo(function FloatingEdge({ id, source, target, type, data, selected }: EdgeProps<FlowEdge>) {
@@ -45,7 +46,7 @@ export const FloatingEdge = memo(function FloatingEdge({ id, source, target, typ
   const { hoveredEdgeId, setHoveredEdge, removeEdge } = useSim();
   if (!sourceNode || !targetNode) return null;
   const showControls = selected || hoveredEdgeId === id;
-  const removeLabel = type === 'association' ? 'Detach' : 'Remove connection';
+  const removeLabel = type === 'association' ? 'Detach' : type === 'backend' ? 'Remove from backend pool' : 'Remove connection';
   const removeButton = (
     <button
       type="button"
@@ -75,6 +76,7 @@ export const FloatingEdge = memo(function FloatingEdge({ id, source, target, typ
   const style = {
     ...STYLE[kind],
     ...(showControls && kind === 'association' ? { stroke: '#64748b', strokeWidth: 2 } : {}),
+    ...(showControls && kind === 'backend' ? { stroke: '#0d9488', strokeWidth: 2.25 } : {}),
     ...(selected ? { stroke: '#0ea5e9' } : {}),
     opacity: disabled ? 0.35 : 1,
   };
@@ -112,7 +114,7 @@ export const FloatingEdge = memo(function FloatingEdge({ id, source, target, typ
             className="nodrag nopan absolute flex items-center gap-1 rounded-full border border-slate-200 bg-white py-0.5 pl-2 pr-0.5 text-[10.5px] font-semibold text-slate-500 shadow-sm"
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`, pointerEvents: 'all' }}
           >
-            Detach
+            {kind === 'backend' ? 'Backend pool' : 'Detach'}
             {removeButton}
           </div>
         </EdgeLabelRenderer>
@@ -126,4 +128,5 @@ export const EDGE_TYPES = {
   vpn: FloatingEdge,
   expressroute: FloatingEdge,
   association: FloatingEdge,
+  backend: FloatingEdge,
 };

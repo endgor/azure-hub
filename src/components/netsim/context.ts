@@ -28,6 +28,12 @@ export interface SimContextValue {
   setColor: (id: string, color: ColorId) => void;
   hoveredEdgeId: string | null;
   setHoveredEdge: (id: string | null) => void;
+  /** Nodes that can still be linked to something (they get a + on hover). */
+  linkable: Set<string>;
+  /** Node choosing what to link to, while link mode is active. */
+  linkSourceId: string | null;
+  linkTargetIds: Set<string>;
+  startLink: (id: string) => void;
 }
 
 export const SimContext = createContext<SimContextValue>({
@@ -42,6 +48,10 @@ export const SimContext = createContext<SimContextValue>({
   setColor: () => {},
   hoveredEdgeId: null,
   setHoveredEdge: () => {},
+  linkable: new Set(),
+  linkSourceId: null,
+  linkTargetIds: new Set(),
+  startLink: () => {},
 });
 
 export const useSim = () => useContext(SimContext);

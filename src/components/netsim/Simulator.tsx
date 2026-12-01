@@ -10,7 +10,7 @@ import {
   applyEdgeChanges,
   applyNodeChanges,
   useReactFlow,
-  useStore,
+  ViewportPortal,
   type Connection,
   type EdgeChange,
   type NodeChange,
@@ -33,6 +33,7 @@ import { EXAMPLES, getExample, type SuggestedTrace } from '@/lib/netsim/examples
 import { cidrContainsIp, cidrsOverlap, parseCidr, parseIp } from '@/lib/netsim/ip';
 import { deleteSaved, isDesign, listSaved, loadDraft, saveDraft, upsertSaved, type SavedDesign } from '@/lib/netsim/storage';
 import { buildTopology } from '@/lib/netsim/topology';
+import { linkTargets } from '@/lib/netsim/links';
 import { traceFlow, type TraceRequest } from '@/lib/netsim/trace';
 import type { ColorId, Design, EdgeKind, ResourceKind } from '@/lib/netsim/types';
 import { validateDesign, type Severity } from '@/lib/netsim/validate';
@@ -162,11 +163,40 @@ function nextVnetSpace(nodes: FlowNode[]): string {
   return '10.0.0.0/16';
 }
 
+const EMPTY_SET = new Set<string>();
+
+/** Dashed line from the linking resource to the pointer while choosing a target. */
+function LinkPreview({ sourceId }: { sourceId: string }) {
+  const rf = useReactFlow();
+  const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    const onMove = (event: PointerEvent) => setPointer(rf.screenToFlowPosition({ x: event.clientX, y: event.clientY }));
+    window.addEventListener('pointermove', onMove);
+    return () => window.removeEventListener('pointermove', onMove);
+  }, [rf]);
+  const internal = rf.getInternalNode(sourceId);
+  if (!internal || !pointer) return null;
+  const { x, y } = internal.internals.positionAbsolute;
+  const width = internal.measured.width ?? 0;
+  const height = internal.measured.height ?? 0;
+  const isContainer = internal.type === 'vnet' || internal.type === 'subnet';
+  const from = { x: x + width / 2, y: isContainer ? y + height / 2 : y + 33 };
+  return (
+    <ViewportPortal>
+      <svg className="pointer-events-none absolute left-0 top-0 overflow-visible" style={{ zIndex: 1001 }} width={1} height={1}>
+        <line x1={from.x} y1={from.y} x2={pointer.x} y2={pointer.y} stroke="#0ea5e9" strokeWidth={2} strokeDasharray="6 5" strokeLinecap="round" />
+        <circle cx={pointer.x} cy={pointer.y} r={4} fill="#0ea5e9" stroke="#fff" strokeWidth={1.5} />
+      </svg>
+    </ViewportPortal>
+  );
+}
+
 const EDGE_VERB: Record<EdgeKind, string> = {
   association: 'Detach',
   peering: 'Remove peering with',
   vpn: 'Disconnect VPN to',
   expressroute: 'Disconnect ExpressRoute to',
+  backend: 'Remove from backend pool:',
 };
 
 function CanvasMenu({
@@ -224,9 +254,14 @@ function CanvasMenu({
   if (menu.edgeId) {
     const edge = edges.find((e) => e.id === menu.edgeId);
     if (!edge) return null;
-    title = edge.type === 'association' ? `${nameOf(edge.source)} → ${nameOf(edge.target)}` : `${nameOf(edge.source)} ↔ ${nameOf(edge.target)}`;
-    if (edge.type !== 'association') items.push({ label: 'Edit settings', action: onSettings });
-    items.push({ label: edge.type === 'association' ? 'Detach' : 'Remove connection', action: () => onRemoveEdge(edge.id), danger: true });
+    const directed = edge.type === 'association' || edge.type === 'backend';
+    title = directed ? `${nameOf(edge.source)} → ${nameOf(edge.target)}` : `${nameOf(edge.source)} ↔ ${nameOf(edge.target)}`;
+    if (!directed) items.push({ label: 'Edit settings', action: onSettings });
+    items.push({
+      label: edge.type === 'association' ? 'Detach' : edge.type === 'backend' ? 'Remove from backend pool' : 'Remove connection',
+      action: () => onRemoveEdge(edge.id),
+      danger: true,
+    });
   } else if (menu.nodeId) {
     const node = byId.get(menu.nodeId);
     if (!node) return null;
@@ -240,7 +275,11 @@ function CanvasMenu({
           ? edge.source === node.id
             ? `Detach from ${nameOf(other)}`
             : `Detach ${nameOf(other)}`
-          : `${EDGE_VERB[edge.type as EdgeKind]} ${nameOf(other)}`;
+          : edge.type === 'backend'
+            ? edge.source === node.id
+              ? `Remove ${nameOf(other)} from backend pool`
+              : `Remove from ${nameOf(other)}’s backend pool`
+            : `${EDGE_VERB[edge.type as EdgeKind]} ${nameOf(other)}`;
       items.push({ label, action: () => onRemoveEdge(edge.id) });
     }
     items.push({
@@ -279,7 +318,7 @@ function CanvasMenu({
 
 function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
   const rf = useReactFlow<FlowNode, FlowEdge>();
-  const connecting = useStore((state) => state.connection.inProgress);
+  const [linkMode, setLinkMode] = useState<{ sourceId: string; targets: Set<string> } | null>(null);
   const [nodes, setNodes] = useState<FlowNode[]>([]);
   const [edges, setEdges] = useState<FlowEdge[]>([]);
   const [name, setName] = useState('Untitled network');
@@ -515,7 +554,9 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
       toast(
         edge.type === 'association'
           ? `Detached ${nameOf(edge.source)} from ${nameOf(edge.target)}. Ctrl+Z to undo.`
-          : `Removed the link between ${nameOf(edge.source)} and ${nameOf(edge.target)}. Ctrl+Z to undo.`
+          : edge.type === 'backend'
+            ? `Removed ${nameOf(edge.target)} from ${nameOf(edge.source)}’s backend pool. Ctrl+Z to undo.`
+            : `Removed the link between ${nameOf(edge.source)} and ${nameOf(edge.target)}. Ctrl+Z to undo.`
       );
     },
     [record, toast]
@@ -610,6 +651,11 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
       let newEdge: FlowEdge | null = null;
       let note: string | null = null;
 
+      // A load balancer outside any subnet becomes a public load balancer.
+      const selectedSubnet = selected && (selected.type === 'subnet' || list.find((n) => n.id === selected.parentId)?.type === 'subnet');
+      const atRoot = Boolean(entry.optionalParent) && (dropPoint ? !containerAt(point, 'subnet') : !selectedSubnet);
+      if (atRoot) note = `${String(data.name)} is public. Drop it inside a subnet for an internal load balancer.`;
+
       if (entry.parent === 'vnet') {
         let vnet = dropPoint ? containerAt(point, 'vnet') : undefined;
         if (!vnet && !dropPoint && selected) vnet = selected.type === 'vnet' ? selected : list.find((n) => n.id === selected.parentId && n.type === 'vnet');
@@ -634,7 +680,7 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
           { id, type: kind, parentId: vnet.id, position, width: entry.size.width, height: entry.size.height, data, zIndex: 1 },
         ];
         list = growToFit(list, id);
-      } else if (entry.parent === 'subnet') {
+      } else if (entry.parent === 'subnet' && !atRoot) {
         let subnet = dropPoint ? containerAt(point, 'subnet') : undefined;
         let vnet = dropPoint && !subnet ? containerAt(point, 'vnet') : undefined;
         if (!dropPoint && selected) {
@@ -802,6 +848,7 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
         vpn: { enabled: true },
         expressroute: { enabled: true },
         association: {},
+        backend: {},
       };
       record();
       const edge: FlowEdge = {
@@ -810,7 +857,7 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
         source: from.id,
         target: to.id,
         data: defaults[inferred.kind],
-        zIndex: inferred.kind === 'association' ? 3 : 4,
+        zIndex: inferred.kind === 'association' || inferred.kind === 'backend' ? 3 : 4,
       };
       setEdges((current) => {
         let next = current;
@@ -823,6 +870,7 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
         return [...next, edge];
       });
       if (inferred.kind === 'peering') toast('Peered. Select the link to set forwarding and gateway transit.', 'success');
+      if (inferred.kind === 'backend') toast(`Added ${String(to.data.name)} to ${String(from.data.name)}’s backend pool.`, 'success');
     },
     [record, toast]
   );
@@ -873,6 +921,16 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
       const exclude = new Set([node.id, ...descendantsOf(nodesRef.current, node.id)]);
       const target = containerAt(center, entry.parent, exclude);
 
+      if (!target && entry.optionalParent) {
+        // Dragged out of its subnet: an internal load balancer becomes public.
+        if (node.parentId) {
+          setNodes((list) =>
+            sortParentsFirst(list.map((n) => (n.id === node.id ? { ...n, parentId: undefined, position: { x: abs.x, y: abs.y } } : n)))
+          );
+          toast(`${String(node.data.name)} is now a public load balancer.`);
+        }
+        return;
+      }
       if (!target) {
         const start = dragStart.current;
         if (start?.id === node.id) setNodes((list) => list.map((n) => (n.id === node.id ? { ...n, position: start.position } : n)));
@@ -898,7 +956,11 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
         }
         return growToFit(sortParentsFirst(next), node.id);
       });
-      toast(`Moved ${String(node.data.name)} to ${String(target.data.name)}.`);
+      toast(
+        entry.optionalParent && !node.parentId
+          ? `${String(node.data.name)} is now internal, in ${String(target.data.name)}.`
+          : `Moved ${String(node.data.name)} to ${String(target.data.name)}.`
+      );
     },
     [absolute, containerAt, onConnect, rf, toast]
   );
@@ -923,6 +985,39 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
     [showSettings]
   );
 
+  /* ---------------- linking ---------------- */
+  const linkable = useMemo(
+    () => new Set(nodes.filter((node) => linkTargets(nodes, edges, node.id).length > 0).map((node) => node.id)),
+    // Only structure matters, not positions.
+    [key]
+  );
+
+  const startLink = useCallback(
+    (id: string) => {
+      const targets = linkTargets(nodesRef.current, edgesRef.current, id);
+      if (targets.length === 0) return toast('Nothing left to link this to.');
+      setContextMenu(null);
+      setLinkMode({ sourceId: id, targets: new Set(targets.map((t) => t.id)) });
+    },
+    [toast]
+  );
+
+  const onNodeClick = useCallback(
+    (_: unknown, node: FlowNode) => {
+      if (!linkMode) return showSettings();
+      if (node.id === linkMode.sourceId) return setLinkMode(null);
+      if (!linkMode.targets.has(node.id)) {
+        const name = String(nodesRef.current.find((n) => n.id === linkMode.sourceId)?.data.name ?? '');
+        return toast(`${String(node.data.name)} can’t be linked to ${name}. Pick a highlighted resource.`, 'error');
+      }
+      onConnect({ source: linkMode.sourceId, target: node.id, sourceHandle: null, targetHandle: null });
+      const sourceId = linkMode.sourceId;
+      setLinkMode(null);
+      selectOnly(sourceId, null);
+    },
+    [linkMode, onConnect, selectOnly, showSettings, toast]
+  );
+
   /* ---------------- rename ---------------- */
   const sim: SimContextValue = useMemo(
     () => ({
@@ -940,8 +1035,12 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
       setColor: (id, color) => updateNode(id, { color }),
       hoveredEdgeId,
       setHoveredEdge,
+      linkable,
+      linkSourceId: linkMode?.sourceId ?? null,
+      linkTargetIds: linkMode?.targets ?? EMPTY_SET,
+      startLink,
     }),
-    [traceMarks, issueLevels, attachments, renamingId, updateNode, removeEdge, removeNode, hoveredEdgeId, setHoveredEdge]
+    [traceMarks, issueLevels, attachments, renamingId, updateNode, removeEdge, removeNode, hoveredEdgeId, setHoveredEdge, linkable, linkMode, startLink]
   );
 
   /* ---------------- keyboard ---------------- */
@@ -957,6 +1056,8 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
       } else if (mod && event.key.toLowerCase() === 'y') {
         event.preventDefault();
         redo();
+      } else if (event.key === 'Escape') {
+        setLinkMode(null);
       } else if (event.key === 'F2' && selection.nodeId) {
         setRenamingId(selection.nodeId);
       }
@@ -1221,7 +1322,8 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
           {/* ---------- Canvas ---------- */}
           <main className="netsim-canvas relative min-w-0 flex-1 bg-white" onDragOver={onDragOver} onDrop={onDrop}>
             <ReactFlow<FlowNode, FlowEdge>
-              className={connecting ? 'netsim-connecting' : undefined}
+              className={linkMode ? 'netsim-linking' : undefined}
+              nodesConnectable={false}
               nodes={nodes}
               edges={edges}
               nodeTypes={NODE_TYPES}
@@ -1232,7 +1334,7 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
               onNodeDragStart={onNodeDragStart}
               onNodeDragStop={onNodeDragStop}
               onSelectionChange={onSelectionChange}
-              onNodeClick={showSettings}
+              onNodeClick={onNodeClick}
               onEdgeClick={showSettings}
               onNodeDoubleClick={onNodeDoubleClick}
               zoomOnDoubleClick={false}
@@ -1256,6 +1358,7 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
               onPaneClick={() => {
                 setRenamingId(null);
                 setContextMenu(null);
+                setLinkMode(null);
               }}
               isValidConnection={(c) => c.source !== c.target}
               connectionLineStyle={{ stroke: '#0ea5e9', strokeWidth: 2, strokeDasharray: '6 5' }}
@@ -1282,9 +1385,28 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
                 className="!rounded-2xl !border !border-slate-200 !shadow-sm"
               />
               <PathOverlay result={trace} nodes={nodes} />
+              {linkMode && <LinkPreview sourceId={linkMode.sourceId} />}
             </ReactFlow>
 
-            {trace && (
+            {linkMode && (
+              <div className="pointer-events-none absolute left-1/2 top-4 z-20 flex -translate-x-1/2 justify-center">
+                <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-sky-200 bg-white/95 py-1.5 pl-3 pr-1.5 text-[12.5px] shadow-[0_8px_30px_-12px_rgba(15,23,42,0.3)] backdrop-blur">
+                  <span className="h-2 w-2 rounded-full bg-sky-500" />
+                  <span className="font-semibold text-slate-700">
+                    Link {String(nodes.find((n) => n.id === linkMode.sourceId)?.data.name ?? '')} to… pick one of the {linkMode.targets.size} highlighted
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setLinkMode(null)}
+                    className="rounded-full px-2 py-0.5 font-semibold text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    Cancel <span className="font-normal opacity-70">Esc</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {trace && !linkMode && (
               <div className="pointer-events-none absolute left-1/2 top-4 z-10 flex -translate-x-1/2 justify-center">
                 <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-slate-200 bg-white/95 py-1.5 pl-3 pr-1.5 text-[12.5px] shadow-[0_8px_30px_-12px_rgba(15,23,42,0.3)] backdrop-blur">
                   <span
@@ -1526,61 +1648,32 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
             opacity: 1;
             pointer-events: all;
           }
-          .netsim-root .react-flow.netsim-connecting .netsim-toolbar {
+          .netsim-root .react-flow.netsim-linking .netsim-toolbar {
             opacity: 0 !important;
             pointer-events: none !important;
           }
-          .netsim-link {
-            position: relative !important;
-            inset: auto !important;
-            transform: none !important;
-            width: 28px !important;
-            height: 28px !important;
-            min-width: 0 !important;
-            min-height: 0 !important;
-            border: 0 !important;
-            border-radius: 8px !important;
-            background: transparent !important;
-            cursor: crosshair !important;
+          .netsim-root .react-flow.netsim-linking .react-flow__pane {
+            cursor: crosshair;
           }
-          .netsim-link:hover {
-            background: #e0f2fe !important;
-            color: #0284c7 !important;
-          }
-          .netsim-link svg {
-            pointer-events: none;
-          }
-          .netsim-target {
-            position: absolute !important;
-            inset: 0 !important;
-            left: 0 !important;
-            top: 0 !important;
-            width: 100% !important;
-            height: 100% !important;
-            min-width: 0 !important;
-            min-height: 0 !important;
-            transform: none !important;
-            border: 0 !important;
-            background: transparent !important;
-            opacity: 0;
+          .netsim-anchor {
+            opacity: 0 !important;
             pointer-events: none !important;
+            width: 1px !important;
+            height: 1px !important;
+            min-width: 0 !important;
+            min-height: 0 !important;
+            border: 0 !important;
           }
-          /* Resource drop targets cover the icon and its label (the node is wider than the icon). */
-          .netsim-target.netsim-target-tall {
-            left: -24px !important;
-            top: -6px !important;
-            width: calc(100% + 48px) !important;
-            height: calc(100% + 46px) !important;
-          }
-          .netsim-target-active {
-            pointer-events: all !important;
-            opacity: 1;
-          }
-          .netsim-target-active:hover,
-          .netsim-target-active.connectingto {
-            background: rgba(14, 165, 233, 0.08) !important;
+          .netsim-candidate {
+            cursor: pointer;
             outline: 2px dashed #38bdf8;
-            outline-offset: 2px;
+            outline-offset: 3px;
+            animation: netsim-candidate 1.4s ease-in-out infinite;
+          }
+          @keyframes netsim-candidate {
+            50% {
+              outline-color: rgba(56, 189, 248, 0.35);
+            }
           }
           .netsim-resize-handle {
             width: 8px !important;

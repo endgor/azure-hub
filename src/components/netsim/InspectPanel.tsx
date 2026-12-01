@@ -10,6 +10,10 @@ import type {
   FirewallRule,
   GatewayData,
   InternetData,
+  AppGatewayData,
+  LbRule,
+  Listener,
+  LoadBalancerData,
   NextHopType,
   NsgData,
   NsgRule,
@@ -319,6 +323,94 @@ function FirewallRulesEditor({ rules, onChange }: { rules: FirewallRule[]; onCha
   );
 }
 
+function LbRulesEditor({ rules, internal, onChange }: { rules: LbRule[]; internal: boolean; onChange: (rules: LbRule[]) => void }) {
+  const update = (id: string, patch: Partial<LbRule>) => onChange(rules.map((rule) => (rule.id === id ? { ...rule, ...patch } : rule)));
+  return (
+    <div className="space-y-3">
+      <div className="flex justify-end">
+        <Button
+          variant="ghost"
+          className="px-2 py-1 text-[12px]"
+          onClick={() => onChange([...rules, { id: newId('lbrule'), name: `rule-${rules.length + 1}`, protocol: 'TCP', frontendPort: 80, backendPort: 80 }])}
+        >
+          <PlusIcon /> Rule
+        </Button>
+      </div>
+      {rules.length === 0 && <p className="text-[12px] text-slate-400">No rules: the load balancer drops everything.</p>}
+      {rules.map((rule) => (
+        <RuleCard key={rule.id} tone="allow" onRemove={() => onChange(rules.filter((r) => r.id !== rule.id))}>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <MiniLabel>Name</MiniLabel>
+              <input className={compactInputClass} value={rule.name} onChange={(e) => update(rule.id, { name: e.target.value })} />
+            </div>
+            <div>
+              <MiniLabel>Protocol</MiniLabel>
+              <select className={compactInputClass} value={rule.protocol} onChange={(e) => update(rule.id, { protocol: e.target.value as LbRule['protocol'] })}>
+                <option value="TCP">TCP</option>
+                <option value="UDP">UDP</option>
+                {(internal || rule.protocol === 'All') && <option value="All">HA ports (all)</option>}
+              </select>
+            </div>
+          </div>
+          {rule.protocol !== 'All' ? (
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <MiniLabel>Frontend port</MiniLabel>
+                <input type="number" className={cx(compactInputClass, 'tabular-nums')} value={rule.frontendPort} onChange={(e) => update(rule.id, { frontendPort: Number(e.target.value) })} />
+              </div>
+              <div>
+                <MiniLabel>Backend port</MiniLabel>
+                <input type="number" className={cx(compactInputClass, 'tabular-nums')} value={rule.backendPort} onChange={(e) => update(rule.id, { backendPort: Number(e.target.value) })} />
+              </div>
+            </div>
+          ) : (
+            <p className="text-[12px] text-slate-400">Every protocol and port goes to the backends. Typical for NVAs.</p>
+          )}
+        </RuleCard>
+      ))}
+    </div>
+  );
+}
+
+function ListenersEditor({ listeners, onChange }: { listeners: Listener[]; onChange: (listeners: Listener[]) => void }) {
+  const update = (id: string, patch: Partial<Listener>) => onChange(listeners.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+  return (
+    <div className="space-y-3">
+      <div className="flex justify-end">
+        <Button
+          variant="ghost"
+          className="px-2 py-1 text-[12px]"
+          onClick={() => onChange([...listeners, { id: newId('listener'), name: 'http', protocol: 'HTTP', port: 80 }])}
+        >
+          <PlusIcon /> Listener
+        </Button>
+      </div>
+      {listeners.map((listener) => (
+        <RuleCard key={listener.id} tone="allow" onRemove={() => onChange(listeners.filter((l) => l.id !== listener.id))}>
+          <div className="grid grid-cols-[1fr_90px_72px] gap-2">
+            <div>
+              <MiniLabel>Name</MiniLabel>
+              <input className={compactInputClass} value={listener.name} onChange={(e) => update(listener.id, { name: e.target.value })} />
+            </div>
+            <div>
+              <MiniLabel>Protocol</MiniLabel>
+              <select className={compactInputClass} value={listener.protocol} onChange={(e) => update(listener.id, { protocol: e.target.value as Listener['protocol'] })}>
+                <option>HTTP</option>
+                <option>HTTPS</option>
+              </select>
+            </div>
+            <div>
+              <MiniLabel>Port</MiniLabel>
+              <input type="number" className={cx(compactInputClass, 'tabular-nums')} value={listener.port} onChange={(e) => update(listener.id, { port: Number(e.target.value) })} />
+            </div>
+          </div>
+        </RuleCard>
+      ))}
+    </div>
+  );
+}
+
 const NEXT_HOPS: NextHopType[] = ['VirtualAppliance', 'VirtualNetworkGateway', 'VnetLocal', 'Internet', 'None'];
 
 function RoutesEditor({ routes, onChange, applianceIps }: { routes: UserRoute[]; onChange: (routes: UserRoute[]) => void; applianceIps: { ip: string; name: string }[] }) {
@@ -422,10 +514,30 @@ function IpField({ value, onChange, onAuto, hint }: { value: string; onChange: (
   );
 }
 
-function AttachmentList({ nodeId, nodes, edges, actions }: { nodeId: string; nodes: FlowNode[]; edges: FlowEdge[]; actions: InspectActions }) {
+function AttachmentList({
+  nodeId,
+  nodes,
+  edges,
+  actions,
+  kind = 'association',
+  empty,
+}: {
+  nodeId: string;
+  nodes: FlowNode[];
+  edges: FlowEdge[];
+  actions: InspectActions;
+  kind?: 'association' | 'backend';
+  empty?: string;
+}) {
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  const related = edges.filter((edge) => edge.type === 'association' && (edge.target === nodeId || edge.source === nodeId));
-  if (related.length === 0) return <p className="text-[12px] text-slate-400">Nothing attached. Drag from the dot on an NSG, route table or NAT gateway to connect it.</p>;
+  const related = edges.filter((edge) => edge.type === kind && (edge.target === nodeId || edge.source === nodeId));
+  if (related.length === 0) {
+    return (
+      <p className="text-[12px] text-slate-400">
+        {empty ?? 'Nothing attached. Hover the resource and click + to link an NSG, route table or NAT gateway.'}
+      </p>
+    );
+  }
   return (
     <div className="space-y-1.5">
       {related.map((edge) => {
@@ -439,7 +551,7 @@ function AttachmentList({ nodeId, nodes, edges, actions }: { nodeId: string; nod
               {String(other.data.name)}
             </button>
             <button type="button" onClick={() => actions.removeEdge(edge.id)} className="text-[12px] font-semibold text-slate-400 hover:text-rose-500">
-              Detach
+              {kind === 'backend' ? 'Remove' : 'Detach'}
             </button>
           </div>
         );
@@ -467,7 +579,15 @@ export function InspectPanel({ node, edge, nodes, edges, ...actions }: Props) {
       <div>
         <div className="px-5 pb-4 pt-5">
           <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">
-            {edge.type === 'peering' ? 'VNet peering' : edge.type === 'vpn' ? 'VPN connection' : edge.type === 'expressroute' ? 'ExpressRoute connection' : 'Association'}
+            {edge.type === 'peering'
+              ? 'VNet peering'
+              : edge.type === 'vpn'
+                ? 'VPN connection'
+                : edge.type === 'expressroute'
+                  ? 'ExpressRoute connection'
+                  : edge.type === 'backend'
+                    ? 'Backend pool member'
+                    : 'Association'}
           </p>
           <h2 className="mt-1 text-[16px] font-bold text-slate-800">{names}</h2>
         </div>
@@ -578,6 +698,75 @@ export function InspectPanel({ node, edge, nodes, edges, ...actions }: Props) {
           <Section title="NIC security group">
             <AttachmentList nodeId={node.id} nodes={nodes} edges={edges} actions={actions} />
           </Section>
+          <Section title="Backend pools">
+            <AttachmentList nodeId={node.id} nodes={nodes} edges={edges} actions={actions} kind="backend" empty="Not behind a load balancer or application gateway." />
+          </Section>
+        </>
+      );
+      break;
+    }
+    case 'loadBalancer': {
+      const d = dataOf<'loadBalancer'>(node) as LoadBalancerData;
+      const internal = Boolean(node.parentId);
+      body = (
+        <>
+          <Section title={internal ? 'Internal frontend' : 'Public frontend'}>
+            {internal ? (
+              <IpField value={d.privateIp} onChange={(privateIp) => set({ privateIp })} onAuto={() => actions.autoIp(node.id)} hint="Can be the next hop of a UDR (e.g. in front of NVAs with an HA ports rule)." />
+            ) : (
+              <Field label="Public IP" hint="Drag the load balancer into a subnet to make it internal.">
+                <input className={cx(inputClass, 'tabular-nums')} value={d.publicFrontendIp} onChange={(e) => set({ publicFrontendIp: e.target.value })} />
+              </Field>
+            )}
+          </Section>
+          <Section title="Load-balancing rules">
+            <LbRulesEditor rules={d.rules} internal={internal} onChange={(rules) => set({ rules })} />
+            <p className="text-[12px] leading-snug text-slate-400">Health probes come from 168.63.129.16 (AzureLoadBalancer) on the backend port. Backends whose NSGs block it drop out of rotation.</p>
+          </Section>
+          {!internal && (
+            <Section title="Outbound">
+              <Toggle
+                checked={d.outboundSnat}
+                onChange={(outboundSnat) => set({ outboundSnat })}
+                label="Outbound rule"
+                description="Backends reach the internet by SNAT to this frontend. A NAT gateway or instance public IP takes precedence."
+              />
+            </Section>
+          )}
+          <Section title="Backend pool">
+            <AttachmentList nodeId={node.id} nodes={nodes} edges={edges} actions={actions} kind="backend" empty="Empty. Hover the load balancer and click + to add VMs or NVAs." />
+          </Section>
+        </>
+      );
+      break;
+    }
+    case 'appGateway': {
+      const d = dataOf<'appGateway'>(node) as AppGatewayData;
+      body = (
+        <>
+          <Section title="Frontend">
+            <IpField value={d.privateIp} onChange={(privateIp) => set({ privateIp })} onAuto={() => actions.autoIp(node.id)} />
+            <Toggle checked={d.publicFrontend} onChange={(publicFrontend) => set({ publicFrontend })} label="Public frontend" description="Accept connections from the internet." />
+          </Section>
+          <Section title="Listeners">
+            <ListenersEditor listeners={d.listeners} onChange={(listeners) => set({ listeners })} />
+          </Section>
+          <Section title="Backend settings">
+            <Field label="Backend port" hint="The gateway connects to backends from its own subnet on this port.">
+              <input
+                type="number"
+                min={1}
+                max={65535}
+                className={cx(inputClass, 'w-32 tabular-nums')}
+                value={d.backendPort}
+                onChange={(e) => set({ backendPort: Number(e.target.value) })}
+              />
+            </Field>
+            <Toggle checked={d.waf} onChange={(waf) => set({ waf })} label="WAF" description="Web Application Firewall (WAF_v2). Shown for completeness; request inspection is not simulated." />
+          </Section>
+          <Section title="Backend pool">
+            <AttachmentList nodeId={node.id} nodes={nodes} edges={edges} actions={actions} kind="backend" empty="Empty. Hover the gateway and click + to add VMs, NVAs or private endpoints." />
+          </Section>
         </>
       );
       break;
@@ -594,6 +783,9 @@ export function InspectPanel({ node, edge, nodes, edges, ...actions }: Props) {
           </Section>
           <Section title="NIC security group">
             <AttachmentList nodeId={node.id} nodes={nodes} edges={edges} actions={actions} />
+          </Section>
+          <Section title="Backend pools">
+            <AttachmentList nodeId={node.id} nodes={nodes} edges={edges} actions={actions} kind="backend" empty="Not behind a load balancer." />
           </Section>
         </>
       );
@@ -728,6 +920,8 @@ export function InspectPanel({ node, edge, nodes, edges, ...actions }: Props) {
             className="-ml-1.5 mt-0.5 w-full rounded-lg border border-transparent bg-transparent px-1.5 py-0.5 text-[17px] font-bold text-slate-800 outline-none transition hover:border-slate-200 focus:border-sky-300 focus:bg-white focus:ring-4 focus:ring-sky-100"
           />
           {entry.requiredSubnet && <p className="mt-0.5 text-[12px] text-slate-400">Lives in {entry.requiredSubnet}</p>}
+          {kind === 'loadBalancer' && <p className="mt-0.5 text-[12px] text-slate-400">{node.parentId ? 'Internal (private frontend)' : 'Public (internet-facing frontend)'}</p>}
+          {kind === 'appGateway' && <p className="mt-0.5 text-[12px] text-slate-400">Needs a dedicated subnet</p>}
         </div>
       </div>
       {body}

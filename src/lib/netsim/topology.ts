@@ -3,6 +3,8 @@ import type {
   Design,
   DesignNode,
   FirewallRule,
+  LbRule,
+  Listener,
   NsgRule,
   PeeringData,
   ResourceKind,
@@ -65,6 +67,13 @@ export interface TEndpoint {
   prefixes: Cidr[];
   /** Gateways only: connected on-prem site ids. On-prem only: connected gateway ids. */
   connections: string[];
+  /** Load balancers and application gateways: backend pool members. */
+  backendIds: string[];
+  lbRules?: LbRule[];
+  listeners?: Listener[];
+  backendPort?: number;
+  /** Public load balancer that gives this backend outbound SNAT (outbound rule). */
+  outboundLbId?: string;
 }
 
 export interface TNsg {
@@ -170,6 +179,7 @@ export function buildTopology(design: Design): Topology {
       networkPolicies: true,
       prefixes: [] as Cidr[],
       connections: [] as string[],
+      backendIds: [] as string[],
     };
     let endpoint: TEndpoint | null = null;
     switch (node.type) {
@@ -211,6 +221,29 @@ export function buildTopology(design: Design): Topology {
       case 'privateEndpoint': {
         const data = node.data as DesignNode<'privateEndpoint'>['data'];
         endpoint = { ...base, ip: parseIp(data.privateIp), networkPolicies: data.networkPolicies };
+        break;
+      }
+      case 'loadBalancer': {
+        const data = node.data as DesignNode<'loadBalancer'>['data'];
+        const internal = Boolean(node.parentId);
+        endpoint = {
+          ...base,
+          ip: parseIp(internal ? data.privateIp : data.publicFrontendIp),
+          publicIp: !internal,
+          lbRules: data.rules,
+          outboundLbId: undefined,
+        };
+        break;
+      }
+      case 'appGateway': {
+        const data = node.data as DesignNode<'appGateway'>['data'];
+        endpoint = {
+          ...base,
+          ip: parseIp(data.privateIp),
+          publicIp: data.publicFrontend,
+          listeners: data.listeners,
+          backendPort: data.backendPort,
+        };
         break;
       }
       case 'onPremises': {
@@ -266,6 +299,10 @@ export function buildTopology(design: Design): Topology {
       if (!gateway || !site) continue;
       gateway.connections.push(site.id);
       site.connections.push(gateway.id);
+    } else if (edge.type === 'backend') {
+      const frontend = topo.endpoints.get(edge.source);
+      const member = topo.endpoints.get(edge.target);
+      if (frontend && member && !frontend.backendIds.includes(member.id)) frontend.backendIds.push(member.id);
     } else if (edge.type === 'association') {
       const target = edge.target;
       const subnet = topo.subnets.get(target);
@@ -281,7 +318,21 @@ export function buildTopology(design: Design): Topology {
     }
   }
 
+  for (const node of design.nodes) {
+    if (node.type !== 'loadBalancer' || node.parentId) continue;
+    if (!(node.data as DesignNode<'loadBalancer'>['data']).outboundSnat) continue;
+    for (const id of topo.endpoints.get(node.id)?.backendIds ?? []) {
+      const member = topo.endpoints.get(id);
+      if (member && !member.outboundLbId) member.outboundLbId = node.id;
+    }
+  }
+
   return topo;
+}
+
+/** Finds any endpoint (including public frontends outside a VNet) that owns `ip`. */
+export function findAnyEndpointByIp(topo: Topology, ip: number): TEndpoint | undefined {
+  return findEndpointByIp(topo, ip) ?? [...topo.endpoints.values()].find((e) => e.ip === ip && !e.vnetId && e.kind === 'loadBalancer');
 }
 
 /** Finds the endpoint inside Azure that owns `ip` within the given VNets. */

@@ -1,7 +1,7 @@
-import { cidrContainsIp, formatIp, isPrivateIp } from './ip';
+import { cidrContainsIp, formatIp, isPrivateIp, parseIp } from './ip';
 import { effectiveRoutes, lookupRoute, prefixesAdvertisedByGateway } from './routes';
-import { evaluateFirewall, evaluateNsg, virtualNetworkTag, type Flow } from './rules';
-import { findEndpointByIp, type TEndpoint, type Topology } from './topology';
+import { AZURE_LB_IP, evaluateFirewall, evaluateNsg, virtualNetworkTag, type Flow } from './rules';
+import { findAnyEndpointByIp, findEndpointByIp, type TEndpoint, type Topology } from './topology';
 import type { Protocol } from './types';
 
 export interface TraceRequest {
@@ -46,6 +46,30 @@ interface WalkOptions {
   /** False on the return path: NSGs and firewalls are stateful, so replies are not re-evaluated. */
   evaluateRules: boolean;
   destinationId: string;
+  /** Reply to an inbound internet flow that arrived through this public frontend (it leaves the same way). */
+  replyVia?: string;
+}
+
+interface ProxyLeg {
+  gatewayId: string;
+  backendId: string;
+  backendFlow: Flow;
+}
+
+const LB_PROBE_SOURCE = parseIp(AZURE_LB_IP) as number;
+
+/** Whether NSGs let a flow into an endpoint (subnet, then NIC), without recording hops. */
+function inboundAllowed(topo: Topology, endpoint: TEndpoint, flow: Flow): { allowed: boolean; reason?: string } {
+  if (!endpoint.subnetId) return { allowed: true };
+  const subnet = topo.subnets.get(endpoint.subnetId);
+  const subnetNsg = subnet && !NSG_UNSUPPORTED_SUBNETS.has(subnet.name.toLowerCase()) ? subnet.nsgId : undefined;
+  for (const nsgId of [subnetNsg, endpoint.nicNsgId]) {
+    const nsg = nsgId ? topo.nsgs.get(nsgId) : undefined;
+    if (!nsg) continue;
+    const verdict = evaluateNsg(nsg.rules, 'Inbound', flow, { vnetTag: virtualNetworkTag(topo, endpoint.subnetId) });
+    if (!verdict.allowed) return { allowed: false, reason: `${nsg.name} rule ${verdict.ruleName} blocks it` };
+  }
+  return { allowed: true };
 }
 
 class Walker {
@@ -53,10 +77,16 @@ class Walker {
   nodeIds: string[] = [];
   stateful: string[] = [];
   blockedAt?: string;
+  /** The endpoint that finally received the packet (a backend, when a load balancer picked one). */
+  deliveredTo?: string;
+  /** Set when an application gateway proxied the request to a backend. */
+  proxy?: ProxyLeg;
+  /** Public load balancer the request came in through from the internet. */
+  inboundVia?: string;
 
   constructor(
     private topo: Topology,
-    private flow: Flow,
+    public flow: Flow,
     private opts: WalkOptions
   ) {}
 
@@ -143,9 +173,116 @@ class Walker {
 
   private arrive(target: TEndpoint): PathResult {
     this.visit(target.id);
+    // A load balancer frontend is not filtered itself; NSGs apply at the backend it picks.
+    if (target.kind === 'loadBalancer' && this.opts.evaluateRules) return this.balance(target);
     if (!this.ingressFilter(target)) return this.block(this.blockedAt, `Blocked before reaching ${target.name}`);
+    if (target.kind === 'appGateway' && this.opts.evaluateRules && this.flow.dstIp === target.ip) return this.proxyThrough(target);
     this.hops.push({ nodeId: target.id, status: 'ok', title: `Delivered to ${target.name}`, detail: formatIp(this.flow.dstIp) });
+    this.deliveredTo = target.id;
     return this.result(true);
+  }
+
+  private matchLbRule(lb: TEndpoint) {
+    return (lb.lbRules ?? []).find(
+      (rule) =>
+        (rule.protocol === 'All' && Boolean(lb.vnetId)) ||
+        (rule.protocol === this.flow.protocol && rule.frontendPort === this.flow.port)
+    );
+  }
+
+  /** Backends that pass the health probe (TCP from 168.63.129.16 on the backend port). */
+  private probe(lb: TEndpoint, port: number, requireForwarding: boolean) {
+    const healthy: TEndpoint[] = [];
+    const unhealthy: { endpoint: TEndpoint; reason: string }[] = [];
+    for (const id of lb.backendIds) {
+      const member = this.topo.endpoints.get(id);
+      if (!member) continue;
+      if (member.ip === null) {
+        unhealthy.push({ endpoint: member, reason: 'it has no valid IP' });
+        continue;
+      }
+      if (requireForwarding && !member.forwards) {
+        unhealthy.push({ endpoint: member, reason: 'IP forwarding is off, so it cannot pass traffic on' });
+        continue;
+      }
+      const check = inboundAllowed(this.topo, member, { srcIp: LB_PROBE_SOURCE, dstIp: member.ip, protocol: 'TCP', port });
+      if (check.allowed) healthy.push(member);
+      else unhealthy.push({ endpoint: member, reason: `the health probe is blocked: ${check.reason}` });
+    }
+    for (const { endpoint, reason } of unhealthy) {
+      this.hops.push({ nodeId: endpoint.id, status: 'warn', title: `${endpoint.name} is out of rotation`, detail: `Unhealthy because ${reason}.` });
+    }
+    return healthy;
+  }
+
+  /** Load balancer as the destination: pick a healthy backend and deliver to it. */
+  private balance(lb: TEndpoint): PathResult {
+    const rule = this.matchLbRule(lb);
+    if (!rule) {
+      return this.block(
+        lb.id,
+        `${lb.name} has no rule for ${this.flow.protocol}${this.flow.protocol === 'ICMP' ? '' : `/${this.flow.port}`}`,
+        'Load-balancing rules match the protocol and frontend port. Add a rule, or an HA ports rule on an internal load balancer.'
+      );
+    }
+    if (lb.backendIds.length === 0) return this.block(lb.id, `${lb.name} has an empty backend pool`);
+    const backendPort = rule.protocol === 'All' ? this.flow.port : rule.backendPort;
+    this.hops.push({
+      nodeId: lb.id,
+      status: 'ok',
+      title: rule.protocol === 'All' ? `${lb.name}: HA ports rule ${rule.name}` : `${lb.name}: rule ${rule.name} (:${rule.frontendPort} → :${backendPort})`,
+      detail: 'Client IP is preserved; the backend sees the original source.',
+    });
+    const healthy = this.probe(lb, backendPort, false);
+    if (healthy.length === 0) return this.block(lb.id, `${lb.name} has no healthy backends`, 'Every backend failed its health probe.');
+    const target = healthy[0];
+    if (healthy.length > 1) {
+      this.hops.push({ nodeId: lb.id, status: 'info', title: `Flows spread over ${healthy.length} healthy backends; following ${target.name}` });
+    }
+    if (!lb.vnetId) this.inboundVia = lb.id;
+    this.flow = { ...this.flow, dstIp: target.ip as number, port: backendPort };
+    return this.arrive(target);
+  }
+
+  /** Application gateway as the destination: end the client connection and open a new one to a backend. */
+  private proxyThrough(gateway: TEndpoint): PathResult {
+    const listener = (gateway.listeners ?? []).find((l) => this.flow.protocol === 'TCP' && l.port === this.flow.port);
+    if (!listener) {
+      return this.block(gateway.id, `${gateway.name} has no listener on ${this.flow.protocol}/${this.flow.port}`, 'Application Gateway only accepts TCP on configured listener ports.');
+    }
+    this.hops.push({ nodeId: gateway.id, status: 'ok', title: `Listener ${listener.name} (${listener.protocol} :${listener.port}) accepts the request` });
+    if (gateway.backendIds.length === 0) return this.block(gateway.id, `${gateway.name} has an empty backend pool`);
+    const backendPort = gateway.backendPort ?? 80;
+    this.hops.push({
+      nodeId: gateway.id,
+      status: 'info',
+      title: 'The gateway opens a new connection to a backend',
+      detail: `Source becomes ${formatIp(gateway.ip as number)}, so backend NSGs must allow the gateway subnet on port ${backendPort}.`,
+    });
+    const failures: { endpoint: TEndpoint; title: string }[] = [];
+    for (const id of gateway.backendIds) {
+      const backend = this.topo.endpoints.get(id);
+      if (!backend || backend.ip === null || gateway.ip === null) continue;
+      const leg = new Walker(this.topo, { srcIp: gateway.ip, dstIp: backend.ip, protocol: 'TCP', port: backendPort }, { evaluateRules: true, destinationId: backend.id });
+      const result = leg.walk(gateway);
+      if (result.delivered) {
+        for (const failure of failures) {
+          this.hops.push({ nodeId: failure.endpoint.id, status: 'warn', title: `${failure.endpoint.name} is unhealthy`, detail: failure.title });
+        }
+        this.hops.push(...result.hops);
+        for (const nodeId of result.nodeIds) this.visit(nodeId);
+        this.stateful.push(...result.statefulAppliances);
+        this.proxy = { gatewayId: gateway.id, backendId: backend.id, backendFlow: leg.flow };
+        this.deliveredTo = backend.id;
+        return this.result(true);
+      }
+      const reason = [...result.hops].reverse().find((hop) => hop.status === 'blocked');
+      failures.push({ endpoint: backend, title: reason?.title ?? 'unreachable' });
+    }
+    for (const failure of failures) {
+      this.hops.push({ nodeId: failure.endpoint.id, status: 'warn', title: `${failure.endpoint.name} is unhealthy`, detail: failure.title });
+    }
+    return this.block(gateway.id, `${gateway.name} cannot reach any backend`, failures[0] ? `${failures[0].endpoint.name}: ${failures[0].title}` : undefined);
   }
 
   walk(source: TEndpoint): PathResult {
@@ -154,8 +291,11 @@ class Walker {
     this.visit(source.id);
 
     if (source.kind === 'internet') {
-      const target = findEndpointByIp(topo, flow.dstIp);
+      const target = findAnyEndpointByIp(topo, flow.dstIp);
       if (!target) return this.block(source.id, 'No Azure resource owns the destination IP');
+      if (target.kind === 'loadBalancer' && target.vnetId) {
+        return this.block(target.id, `${target.name} is internal`, 'An internal load balancer has only a private frontend. Use a public load balancer (place it outside a subnet) for internet traffic.');
+      }
       if (!target.publicIp) {
         return this.block(
           target.id,
@@ -163,7 +303,7 @@ class Walker {
           'Inbound internet traffic needs a public IP on the resource (or a DNAT rule on a firewall / load balancer).'
         );
       }
-      this.hops.push({ nodeId: source.id, status: 'ok', title: `Internet → public IP of ${target.name}` });
+      this.hops.push({ nodeId: source.id, status: 'ok', title: `Internet → public ${target.kind === 'loadBalancer' || target.kind === 'appGateway' ? 'frontend' : 'IP'} of ${target.name}` });
       return this.arrive(target);
     }
 
@@ -174,6 +314,7 @@ class Walker {
     if (source.kind === 'onPremises') {
       if (source.prefixes.some((prefix) => cidrContainsIp(prefix, flow.dstIp))) {
         this.hops.push({ nodeId: source.id, status: 'ok', title: 'Destination is on the same site' });
+        this.deliveredTo = source.id;
         return this.result(true);
       }
       if (source.connections.length === 0) {
@@ -223,13 +364,19 @@ class Walker {
           if (isPrivateIp(flow.dstIp)) {
             return this.block(at.id, 'Dropped: private destination routed to Internet');
           }
-          if (at.kind === 'firewall') {
+          if (this.opts.replyVia && !forwardedByAppliance) {
+            this.visit(this.opts.replyVia);
+            this.hops.push({ nodeId: this.opts.replyVia, status: 'ok', title: `Reply returns through ${this.name(this.opts.replyVia)}` });
+          } else if (at.kind === 'firewall') {
             this.hops.push({ nodeId: at.id, status: 'ok', title: `SNAT to ${at.name} public IP` });
           } else if (subnet.natGatewayId) {
             this.hops.push({ nodeId: subnet.natGatewayId, status: 'ok', title: `SNAT through NAT gateway ${this.name(subnet.natGatewayId)}` });
             this.visit(subnet.natGatewayId);
           } else if (at.publicIp) {
             this.hops.push({ nodeId: at.id, status: 'ok', title: `Leaves through ${at.name}'s public IP` });
+          } else if (at.outboundLbId) {
+            this.visit(at.outboundLbId);
+            this.hops.push({ nodeId: at.outboundLbId, status: 'ok', title: `SNAT through ${this.name(at.outboundLbId)} outbound rule` });
           } else if (subnet.privateSubnet) {
             return this.block(
               at.id,
@@ -244,8 +391,12 @@ class Walker {
               detail: 'Implicit outbound access is being retired. Prefer a NAT gateway or firewall.',
             });
           }
+          if (destination?.kind === 'loadBalancer' && !destination.vnetId && destination.ip === flow.dstIp) {
+            return this.arrive(destination);
+          }
           if (destination?.kind === 'internet') this.visit(destination.id);
           this.hops.push({ nodeId: destination?.id, status: 'ok', title: `Delivered to ${formatIp(flow.dstIp)} on the internet` });
+          this.deliveredTo = destination?.id;
           return this.result(true);
         }
 
@@ -287,13 +438,28 @@ class Walker {
           if (!site) return this.block(gateway.id, 'No connected site owns the destination');
           this.visit(site.id);
           this.hops.push({ nodeId: site.id, status: 'ok', title: `Delivered to ${site.name}`, detail: formatIp(flow.dstIp) });
+          this.deliveredTo = site.id;
           return this.result(true);
         }
 
         case 'VirtualAppliance': {
           if (route.nextHopIp === undefined) return this.block(at.id, 'User route has no next hop IP');
           const reachable = new Set([vnet.id, ...vnet.peerings.map((p) => p.remoteVnetId)]);
-          const appliance = findEndpointByIp(topo, route.nextHopIp, reachable);
+          let appliance = findEndpointByIp(topo, route.nextHopIp, reachable);
+          if (appliance?.kind === 'loadBalancer') {
+            // Internal load balancer in front of NVAs (typically an HA ports rule).
+            const lb = appliance;
+            this.visit(lb.id);
+            const rule = this.matchLbRule(lb);
+            if (!rule) {
+              return this.block(lb.id, `${lb.name} has no rule for this traffic`, 'Put an HA ports rule on the internal load balancer to send all flows to the NVAs.');
+            }
+            this.hops.push({ nodeId: lb.id, status: 'ok', title: `${lb.name} load-balances to its NVAs (${rule.protocol === 'All' ? 'HA ports' : `rule ${rule.name}`})` });
+            const healthy = this.probe(lb, rule.protocol === 'All' ? flow.port : rule.backendPort, true);
+            if (healthy.length === 0) return this.block(lb.id, `${lb.name} has no healthy NVA to forward to`);
+            appliance = healthy[0];
+            this.hops.push({ nodeId: appliance.id, status: 'info', title: `Hashed to ${appliance.name}`, detail: 'Both directions of a flow hash to the same NVA, so stateful inspection stays symmetric.' });
+          }
           if (!appliance) {
             return this.block(
               at.id,
@@ -346,6 +512,7 @@ class Walker {
 
           if (appliance.ip === flow.dstIp) {
             this.hops.push({ nodeId: appliance.id, status: 'ok', title: `Delivered to ${appliance.name}` });
+            this.deliveredTo = appliance.id;
             return this.result(true);
           }
           if (appliance.kind === 'nva' && !this.egressFilter(appliance)) {
@@ -361,6 +528,34 @@ class Walker {
   }
 }
 
+function joinPaths(first: PathResult, second: PathResult): PathResult {
+  const nodeIds = [...first.nodeIds];
+  for (const id of second.nodeIds) if (nodeIds[nodeIds.length - 1] !== id) nodeIds.push(id);
+  return {
+    hops: [...first.hops, ...second.hops],
+    nodeIds,
+    delivered: first.delivered && second.delivered,
+    blockedAt: first.blockedAt ?? second.blockedAt,
+    statefulAppliances: [...first.statefulAppliances, ...second.statefulAppliances],
+  };
+}
+
+/** Walks the reply from whoever actually received the request back to the source. */
+function replyPath(topo: Topology, walker: Walker, source: TEndpoint, destination: TEndpoint, flow: Flow): PathResult {
+  const reply = (from: TEndpoint, srcIp: number, dstIp: number, to: string, replyVia?: string) =>
+    new Walker(topo, { srcIp, dstIp, protocol: flow.protocol, port: flow.port }, { evaluateRules: false, destinationId: to, replyVia }).walk(from);
+
+  if (walker.proxy) {
+    const gateway = topo.endpoints.get(walker.proxy.gatewayId) as TEndpoint;
+    const backend = topo.endpoints.get(walker.proxy.backendId) as TEndpoint;
+    const toGateway = reply(backend, walker.proxy.backendFlow.dstIp, walker.proxy.backendFlow.srcIp, gateway.id);
+    if (!toGateway.delivered) return toGateway;
+    return joinPaths(toGateway, reply(gateway, gateway.ip as number, flow.srcIp, source.id));
+  }
+  const receiver = (walker.deliveredTo && topo.endpoints.get(walker.deliveredTo)) || destination;
+  return reply(receiver, receiver.ip ?? flow.dstIp, flow.srcIp, source.id, walker.inboundVia);
+}
+
 export function traceFlow(topo: Topology, request: TraceRequest): TraceResult {
   const source = topo.endpoints.get(request.sourceId);
   const destination = topo.endpoints.get(request.destinationId);
@@ -373,7 +568,8 @@ export function traceFlow(topo: Topology, request: TraceRequest): TraceResult {
   }
 
   const flow: Flow = { srcIp: source.ip, dstIp: destination.ip, protocol: request.protocol, port: request.port };
-  const forward = new Walker(topo, flow, { evaluateRules: true, destinationId: destination.id }).walk(source);
+  const walker = new Walker(topo, flow, { evaluateRules: true, destinationId: destination.id });
+  const forward = walker.walk(source);
   const describe = `${source.name} → ${destination.name} (${request.protocol}${request.protocol === 'ICMP' ? '' : `/${request.port}`})`;
 
   if (!forward.delivered) {
@@ -392,8 +588,7 @@ export function traceFlow(topo: Topology, request: TraceRequest): TraceResult {
     };
   }
 
-  const reverseFlow: Flow = { srcIp: flow.dstIp, dstIp: flow.srcIp, protocol: flow.protocol, port: flow.port };
-  const ret = new Walker(topo, reverseFlow, { evaluateRules: false, destinationId: source.id }).walk(destination);
+  const ret = replyPath(topo, walker, source, destination, flow);
   if (!ret.delivered) {
     return {
       verdict: 'blocked',

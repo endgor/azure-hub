@@ -1,5 +1,6 @@
 import { CATALOG } from './catalog';
 import { cidrContainsCidr, cidrContainsIp, cidrsOverlap, formatIp, hasHostBits, isReservedAzureIp, parseCidr, parseIp } from './ip';
+import { portMatches } from './rules';
 import type { Topology } from './topology';
 import type { Design, DesignNode } from './types';
 
@@ -37,7 +38,7 @@ export function validateDesign(design: Design, topo: Topology): Issue[] {
       else if (cidr.prefix > 29) add('error', node.id, `${data.name} is smaller than /29`, 'Azure subnets must be /29 or larger.');
     }
     const entry = CATALOG[node.type];
-    if (entry.parent === 'subnet') {
+    if (entry.parent === 'subnet' && !(entry.optionalParent && !node.parentId)) {
       const subnet = node.parentId ? topo.subnets.get(node.parentId) : undefined;
       if (!subnet) add('error', node.id, `${node.data.name} must be inside a subnet`);
       else if (entry.requiredSubnet && subnet.name !== entry.requiredSubnet) {
@@ -159,6 +160,49 @@ export function validateDesign(design: Design, topo: Topology): Issue[] {
   }
 
   for (const endpoint of topo.endpoints.values()) {
+    if (endpoint.kind === 'loadBalancer') {
+      const rules = endpoint.lbRules ?? [];
+      const internal = Boolean(endpoint.vnetId);
+      if (rules.length === 0) add('warning', endpoint.id, `${endpoint.name} has no load-balancing rules`);
+      const seen = new Set<string>();
+      for (const rule of rules) {
+        if (rule.protocol === 'All' && !internal) add('error', endpoint.id, `${endpoint.name}: HA ports rules only work on an internal load balancer`);
+        const key = rule.protocol === 'All' ? 'All' : `${rule.protocol}/${rule.frontendPort}`;
+        if (seen.has(key)) add('error', endpoint.id, `${endpoint.name} has two rules for ${key}`);
+        seen.add(key);
+      }
+      if (endpoint.backendIds.length === 0) add('info', endpoint.id, `${endpoint.name} has an empty backend pool`, 'Connect it to VMs or NVAs to add them.');
+      const backendVnets = new Set(endpoint.backendIds.map((id) => topo.endpoints.get(id)?.vnetId).filter(Boolean));
+      if (internal && [...backendVnets].some((vnetId) => vnetId !== endpoint.vnetId)) {
+        add('error', endpoint.id, `${endpoint.name} has backends outside its virtual network`, 'Backend pool members must be in the same VNet as the load balancer.');
+      }
+      if (!internal && backendVnets.size > 1) add('error', endpoint.id, `${endpoint.name} has backends in more than one virtual network`);
+      if (!internal && endpoint.ip === null) add('error', endpoint.id, `${endpoint.name} needs a valid public frontend IP`);
+    }
+    if (endpoint.kind === 'appGateway') {
+      const listeners = endpoint.listeners ?? [];
+      if (listeners.length === 0) add('warning', endpoint.id, `${endpoint.name} has no listeners`);
+      const ports = listeners.map((l) => l.port);
+      if (new Set(ports).size !== ports.length) add('error', endpoint.id, `${endpoint.name} has two listeners on the same port`);
+      if (endpoint.backendIds.length === 0) add('info', endpoint.id, `${endpoint.name} has an empty backend pool`);
+      const subnet = endpoint.subnetId ? topo.subnets.get(endpoint.subnetId) : undefined;
+      if (subnet) {
+        const others = subnet.endpointIds.map((id) => topo.endpoints.get(id)!).filter((e) => e.kind !== 'appGateway');
+        if (others.length > 0) add('error', subnet.id, `${subnet.name} must be dedicated to Application Gateway`, `It also contains ${others.map((o) => o.name).join(', ')}.`);
+        const nsg = subnet.nsgId ? topo.nsgs.get(subnet.nsgId) : undefined;
+        const allowsManager = nsg?.rules.some(
+          (rule) =>
+            rule.direction === 'Inbound' &&
+            rule.access === 'Allow' &&
+            /gatewaymanager|\*|any/i.test(rule.source) &&
+            portMatches(rule.destinationPorts, 65200) &&
+            portMatches(rule.destinationPorts, 65535)
+        );
+        if (nsg && !allowsManager) {
+          add('warning', subnet.id, `${nsg.name} must allow GatewayManager on ports 65200-65535`, 'Application Gateway v2 needs this inbound rule on its subnet or it becomes unhealthy.');
+        }
+      }
+    }
     if (endpoint.kind === 'onPremises' && endpoint.connections.length === 0) {
       add('info', endpoint.id, `${endpoint.name} is not connected`, 'Connect it to a VPN or ExpressRoute gateway.');
     }

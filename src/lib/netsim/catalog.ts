@@ -20,6 +20,8 @@ export interface CatalogEntry<K extends ResourceKind = ResourceKind> {
   keywords: string[];
   /** Container kind this resource must be dropped into; undefined = canvas root. */
   parent?: 'vnet' | 'subnet';
+  /** May also sit on the canvas root (e.g. a load balancer with a public frontend). */
+  optionalParent?: boolean;
   /** Subnet name Azure requires for this resource, if any. */
   requiredSubnet?: string;
   /** Default name prefix. */
@@ -152,6 +154,42 @@ export const CATALOG: { [K in ResourceKind]: CatalogEntry<K> } = {
     defaults: () => ({ privateIp: '', target: 'Storage account (blob)', networkPolicies: false }),
     size: RESOURCE_SIZE,
   },
+  loadBalancer: {
+    kind: 'loadBalancer',
+    label: 'Load balancer',
+    category: 'networking',
+    icon: ICON('load-balancer'),
+    description: 'Layer-4 load balancer. In a subnet it is internal; on the canvas it is public.',
+    keywords: ['lb', 'load balancer', 'ilb', 'ha ports', 'frontend', 'backend pool', 'standard'],
+    parent: 'subnet',
+    optionalParent: true,
+    namePrefix: 'lb',
+    defaults: () => ({
+      privateIp: '',
+      publicFrontendIp: '20.50.10.4',
+      rules: [{ id: 'rule-https', name: 'https', protocol: 'TCP', frontendPort: 443, backendPort: 443 }],
+      outboundSnat: false,
+    }),
+    size: RESOURCE_SIZE,
+  },
+  appGateway: {
+    kind: 'appGateway',
+    label: 'Application gateway',
+    category: 'networking',
+    icon: ICON('application-gateway'),
+    description: 'Layer-7 proxy (v2). Needs its own subnet; opens a new connection to backends.',
+    keywords: ['application gateway', 'appgw', 'agw', 'waf', 'l7', 'reverse proxy', 'listener'],
+    parent: 'subnet',
+    namePrefix: 'agw',
+    defaults: () => ({
+      privateIp: '',
+      publicFrontend: true,
+      listeners: [{ id: 'listener-https', name: 'https', protocol: 'HTTPS', port: 443 }],
+      backendPort: 443,
+      waf: true,
+    }),
+    size: RESOURCE_SIZE,
+  },
   nsg: {
     kind: 'nsg',
     label: 'Network security group',
@@ -212,8 +250,6 @@ export const CATALOG: { [K in ResourceKind]: CatalogEntry<K> } = {
 export const PLANNED: PlannedEntry[] = [
   { label: 'Route Server', category: 'routing', icon: ICON('route-server'), keywords: ['ars', 'bgp', 'route server'] },
   { label: 'Virtual WAN hub', category: 'hybrid', icon: ICON('vwan-hub'), keywords: ['vwan', 'virtual wan', 'hub'] },
-  { label: 'Load balancer', category: 'networking', icon: ICON('load-balancer'), keywords: ['lb', 'load balancer'] },
-  { label: 'Application gateway', category: 'networking', icon: ICON('application-gateway'), keywords: ['appgw', 'waf', 'l7'] },
   { label: 'Private DNS zone', category: 'networking', icon: ICON('dns-zone'), keywords: ['dns', 'private dns', 'name resolution'] },
 ];
 
@@ -227,6 +263,8 @@ export const ENDPOINT_KINDS: ResourceKind[] = [
   'erGateway',
   'bastion',
   'privateEndpoint',
+  'loadBalancer',
+  'appGateway',
   'onPremises',
   'internet',
 ];
@@ -234,7 +272,13 @@ export const ENDPOINT_KINDS: ResourceKind[] = [
 export const ATTACHABLE_KINDS: ResourceKind[] = ['nsg', 'routeTable', 'natGateway'];
 
 /** Kinds that hold a private IP inside a subnet. */
-export const IP_KINDS: ResourceKind[] = ['vm', 'firewall', 'nva', 'vpnGateway', 'erGateway', 'bastion', 'privateEndpoint'];
+export const IP_KINDS: ResourceKind[] = ['vm', 'firewall', 'nva', 'vpnGateway', 'erGateway', 'bastion', 'privateEndpoint', 'loadBalancer', 'appGateway'];
+
+/** What each front end can have in its backend pool. */
+export const BACKEND_TARGETS: Partial<Record<ResourceKind, ResourceKind[]>> = {
+  loadBalancer: ['vm', 'nva'],
+  appGateway: ['vm', 'nva', 'privateEndpoint'],
+};
 
 /**
  * Works out which edge (if any) connecting `sourceKind` to `targetKind` creates.
@@ -253,6 +297,15 @@ export function inferEdge(
   }
   if (sourceKind === 'onPremises' && gw(targetKind)) {
     return { kind: targetKind === 'vpnGateway' ? 'vpn' : 'expressroute', swap: true };
+  }
+
+  if (BACKEND_TARGETS[sourceKind]?.includes(targetKind)) return { kind: 'backend', swap: false };
+  if (BACKEND_TARGETS[targetKind]?.includes(sourceKind)) return { kind: 'backend', swap: true };
+  if (sourceKind === 'loadBalancer' || targetKind === 'loadBalancer') {
+    return { error: 'A load balancer’s backend pool holds VMs or NVAs. Connect it to one to add it.' };
+  }
+  if (sourceKind === 'appGateway' || targetKind === 'appGateway') {
+    return { error: 'An application gateway’s backend pool holds VMs, NVAs or private endpoints.' };
   }
 
   const attachTargets: Partial<Record<ResourceKind, ResourceKind[]>> = {
