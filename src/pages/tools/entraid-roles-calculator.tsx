@@ -27,7 +27,7 @@ import { PERFORMANCE } from '@/config/constants';
 import { useClickOutside } from '@/hooks/useClickOutside';
 import LoadingSpinner from '@/components/shared/LoadingSpinner';
 import ErrorBox from '@/components/shared/ErrorBox';
-import Button from '@/components/shared/Button';
+import Button, { ResetIcon } from '@/components/shared/Button';
 import RoleResultsTable from '@/components/RoleResultsTable';
 import EntraIdRolePermissionsTable from '@/components/EntraIdRolePermissionsTable';
 
@@ -248,6 +248,18 @@ export default function EntraIdRolesCalculatorPage({ roleCount }: EntraIdPagePro
     }
   }, [isSimpleMode, setActionsInputDirect, clearSearch]);
 
+  const hasSomethingToClear = Boolean(
+    actionsInput.trim() ||
+      selectedService ||
+      serviceSearch ||
+      selectedActions.length ||
+      actionSearch ||
+      results.length ||
+      error ||
+      roleSearchQuery ||
+      selectedRoles.length
+  );
+
   const handleClear = useCallback(() => {
     clearSearch();
     clearServices();
@@ -382,13 +394,12 @@ export default function EntraIdRolesCalculatorPage({ roleCount }: EntraIdPagePro
           <p className="text-sm text-slate-600 dark:text-slate-300 max-w-3xl">
             {getDescription()}
           </p>
+          {roleCount > 0 && (
+            <p className="text-xs text-slate-400 dark:text-slate-500">
+              Analyzing <span className="font-medium text-slate-500 dark:text-slate-400">{roleCount}</span> built-in Entra ID directory roles
+            </p>
+          )}
         </div>
-
-        {roleCount > 0 && (
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Analyzing {roleCount} built-in Entra ID directory roles.
-          </p>
-        )}
 
         {roleCount === 0 && (
           <ErrorBox title="Entra ID data not available yet">
@@ -481,7 +492,9 @@ export default function EntraIdRolesCalculatorPage({ roleCount }: EntraIdPagePro
               </Button>
               <Button
                 type="button"
-                variant="secondary"
+                variant="subtle"
+                icon={<ResetIcon />}
+                disabled={!hasSomethingToClear}
                 onClick={handleClear}
               >
                 Clear

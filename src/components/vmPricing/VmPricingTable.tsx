@@ -6,7 +6,7 @@ import { formatHourly, formatMonthly, formatNumber, formatPercent } from '@/lib/
 import type { VmRow, VmSortDirection, VmSortKey } from '@/hooks/vmPricing/useVmFilters';
 import type { VmCurrency, VmPriceMode } from '@/types/vmPricing';
 import type { VmPriceDisplay } from './VmPricingControls';
-import { tableBody, tableClass, tableHeadCellCompact, tableHeadRow, tableShell } from '@/components/shared/tableStyles';
+import { tableBody, tableClass, tableHeadCellCompact, tableHeadRow, tableShell, tableRowStriped, tableRowSelected } from '@/components/shared/tableStyles';
 
 interface Column {
   key: VmSortKey | null;
@@ -172,9 +172,7 @@ export default function VmPricingTable({
               return (
                 <tr
                   key={spec.sku}
-                  className={`transition ${
-                    isSelected ? 'bg-sky-50 dark:bg-sky-500/10' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
-                  }`}
+                  className={isSelected ? tableRowSelected : tableRowStriped}
                 >
                   <td className="px-3 py-2">
                     <input

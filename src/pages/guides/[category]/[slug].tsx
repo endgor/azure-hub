@@ -27,23 +27,22 @@ export default function GuidePage({ guide }: GuidePageProps) {
     >
       <div className="space-y-6">
         {/* Breadcrumb */}
-        <nav className="flex items-center gap-2 text-sm">
+        <nav className="flex min-w-0 items-center gap-2 text-sm">
           <Link
             href="/guides/"
-            className="text-sky-600 hover:text-sky-700 dark:text-sky-300 dark:hover:text-sky-200"
+            className="press inline-flex flex-shrink-0 items-center gap-1.5 rounded-full bg-[#0071e3]/[0.08] px-3 py-1 text-xs font-semibold text-[#0060c8] hover:bg-[#0071e3]/[0.14] dark:bg-[#0A84FF]/[0.14] dark:text-[#5aa9ff]"
           >
-            Guides
+            <span aria-hidden="true">←</span> Guides
           </Link>
-          <span className="text-slate-400 dark:text-slate-500">/</span>
-          <span className="text-slate-600 dark:text-slate-300">{guide.meta.title}</span>
+          <span className="truncate text-xs text-slate-500 dark:text-slate-400">{guide.meta.title}</span>
         </nav>
 
         {/* Header */}
         <div className="space-y-3">
-          <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100 md:text-2xl lg:text-3xl">
+          <h1 className="max-w-4xl text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 md:text-3xl lg:text-4xl">
             {guide.meta.title}
           </h1>
-          <p className="text-base text-slate-600 dark:text-slate-300">
+          <p className="max-w-3xl text-base leading-relaxed text-slate-600 dark:text-slate-300">
             {guide.meta.description}
           </p>
 
@@ -53,7 +52,7 @@ export default function GuidePage({ guide }: GuidePageProps) {
               {guide.meta.tags.map((tag) => (
                 <span
                   key={tag}
-                  className="inline-flex items-center rounded-md bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700 dark:bg-sky-900/30 dark:text-sky-300"
+                  className="inline-flex items-center rounded-full bg-[var(--surface-bg)] px-3 py-1 text-xs font-semibold text-slate-600 shadow-soft-sm dark:text-slate-300"
                 >
                   {tag}
                 </span>
@@ -63,22 +62,22 @@ export default function GuidePage({ guide }: GuidePageProps) {
         </div>
 
         {/* Content + TOC */}
-        <div className="relative flex gap-10">
-          <div className="min-w-0 flex-1">
+        <div className="relative flex items-start gap-6">
+          <div className="surface min-w-0 flex-1 px-5 py-6 md:px-10 md:py-10">
             <GuideContent html={guide.content || ''} />
           </div>
           {guide.headings && guide.headings.length >= 3 && (
-            <div className="w-56 flex-shrink-0">
+            <div className="hidden w-64 flex-shrink-0 self-stretch xl:block">
               <GuideTOC headings={guide.headings} />
             </div>
           )}
         </div>
 
         {/* Back to Guides */}
-        <div className="pt-8 mt-8 border-t border-slate-200 dark:border-slate-700">
+        <div className="pt-2">
           <Link
             href="/guides/"
-            className="inline-flex items-center gap-2 text-sm font-medium text-sky-600 hover:text-sky-700 dark:text-sky-300 dark:hover:text-sky-200"
+            className="press inline-flex items-center gap-2 rounded-full bg-[#0071e3]/[0.09] px-5 py-2.5 text-sm font-semibold text-[#0060c8] hover:-translate-y-px hover:bg-[#0071e3]/[0.15] dark:bg-[#0A84FF]/[0.16] dark:text-[#64b0ff]"
           >
             <span aria-hidden="true">←</span> Back to all guides
           </Link>

@@ -50,7 +50,7 @@ export default function HoursPerMonthField({ id, hoursPerMonth, onChange, labelC
           onKeyDown={(event) => {
             if (event.key === 'Enter') commit();
           }}
-          className="w-20 rounded-xl border border-slate-400 bg-white px-3 py-2 text-sm text-slate-900 transition focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 dark:border-slate-500 dark:bg-slate-800 dark:text-slate-100"
+          className="w-24 rounded-full border border-slate-900/[0.1] bg-[var(--surface-bg)] px-4 py-2 text-sm font-medium text-slate-900 shadow-soft-sm transition hover:border-slate-900/[0.16] focus:border-[#0071e3]/50 focus:shadow-[var(--soft-shadow-sm),var(--soft-focus)] focus:outline-none dark:border-white/[0.1] dark:text-slate-100 dark:hover:border-white/[0.16] dark:focus:border-[#0A84FF]/60"
         />
         <Select
           ariaLabel="Runtime preset"

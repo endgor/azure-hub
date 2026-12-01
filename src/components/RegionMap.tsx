@@ -62,7 +62,7 @@ export default function RegionMap({ region }: RegionMapProps) {
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
         Region
       </p>
-      <div className="overflow-hidden rounded-lg bg-slate-100 dark:bg-slate-800">
+      <div className="overflow-hidden rounded-2xl bg-slate-100 shadow-[var(--soft-inset)] dark:bg-slate-800">
         <svg
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
           className="w-full"

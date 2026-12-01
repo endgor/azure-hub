@@ -8,6 +8,19 @@
   --surface-rgb: 255, 255, 255;
   --border-rgb: 226, 232, 240;
   --accent-rgb: 0, 113, 227;
+
+  --page-bg: #f2f4f7;
+  --surface-bg: #ffffff;
+  --well-bg: #f1f3f7;
+  --soft-shadow-sm: 0 1px 2px rgb(15 23 42 / 0.04), 0 2px 8px -2px rgb(15 23 42 / 0.06);
+  --soft-shadow: 0 1px 2px rgb(15 23 42 / 0.03), 0 6px 16px -4px rgb(15 23 42 / 0.06), 0 18px 40px -12px rgb(15 23 42 / 0.08);
+  --soft-shadow-lg: 0 2px 4px rgb(15 23 42 / 0.04), 0 14px 32px -8px rgb(15 23 42 / 0.12), 0 32px 64px -20px rgb(15 23 42 / 0.16);
+  --soft-highlight: inset 0 1px 0 rgb(255 255 255 / 0.9);
+  --soft-inset: inset 0 1px 3px rgb(15 23 42 / 0.07), inset 0 0 0 1px rgb(15 23 42 / 0.04);
+  --soft-accent-shadow: 0 6px 16px -6px rgb(0 113 227 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.22);
+  --soft-focus: 0 0 0 4px rgb(0 113 227 / 0.14);
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
 }
 
 .dark {
@@ -17,15 +30,165 @@
   --surface-rgb: 27, 27, 28;
   --border-rgb: 54, 54, 56;
   --accent-rgb: 0, 113, 227;
+
+  --page-bg: #111112;
+  --surface-bg: #1c1c1e;
+  --well-bg: #151517;
+  --soft-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4), 0 2px 8px -2px rgb(0 0 0 / 0.4);
+  --soft-shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 20px -6px rgb(0 0 0 / 0.5), 0 20px 44px -14px rgb(0 0 0 / 0.55);
+  --soft-shadow-lg: 0 2px 4px rgb(0 0 0 / 0.4), 0 16px 36px -8px rgb(0 0 0 / 0.6), 0 36px 72px -20px rgb(0 0 0 / 0.65);
+  --soft-highlight: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  --soft-inset: inset 0 1px 3px rgb(0 0 0 / 0.45), inset 0 0 0 1px rgb(255 255 255 / 0.04);
+  --soft-accent-shadow: 0 6px 18px -6px rgb(10 132 255 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.18);
+  --soft-focus: 0 0 0 4px rgb(10 132 255 / 0.22);
+}
+
+@utility shadow-soft-sm {
+  box-shadow: var(--soft-shadow-sm), var(--soft-highlight);
+}
+
+@utility shadow-soft {
+  box-shadow: var(--soft-shadow), var(--soft-highlight);
+}
+
+@utility shadow-soft-lg {
+  box-shadow: var(--soft-shadow-lg), var(--soft-highlight);
+}
+
+@utility shadow-soft-accent {
+  box-shadow: var(--soft-accent-shadow);
+}
+
+@utility surface {
+  background-color: var(--surface-bg);
+  border-radius: 1.5rem;
+  box-shadow: var(--soft-shadow), var(--soft-highlight);
+}
+
+@utility surface-well {
+  background-color: var(--well-bg);
+  box-shadow: var(--soft-inset);
+}
+
+@utility focus-soft {
+  &:focus-visible,
+  &:focus-within,
+  &:focus {
+    outline: none;
+    box-shadow: var(--soft-shadow-sm), var(--soft-focus);
+  }
+}
+
+@utility ease-soft {
+  transition-timing-function: var(--ease-soft);
+}
+
+@utility press {
+  transition-property: transform, box-shadow, background-color, color, opacity;
+  transition-duration: 220ms;
+  transition-timing-function: var(--ease-spring);
+  &:active:not(:disabled) {
+    transform: scale(0.96);
+  }
 }
 
 body {
   color: rgb(var(--foreground-rgb));
   background: rgb(var(--background-rgb));
-  font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   transition: color 150ms ease, background-color 150ms ease;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+@layer base {
+  input[type='checkbox'] {
+    width: 1rem;
+    height: 1rem;
+  }
+}
+
+input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex-shrink: 0;
+  display: inline-grid;
+  place-content: center;
+  margin: 0;
+  border: 0;
+  border-radius: 0.375rem;
+  background-color: var(--well-bg);
+  box-shadow: inset 0 1px 2px rgb(15 23 42 / 0.12), inset 0 0 0 1.5px rgb(15 23 42 / 0.14);
+  color: #fff;
+  cursor: pointer;
+  vertical-align: middle;
+  transition: background-color 180ms var(--ease-soft), box-shadow 180ms var(--ease-soft), transform 220ms var(--ease-spring);
+}
+
+input[type='checkbox']:hover:not(:disabled) {
+  box-shadow: inset 0 1px 2px rgb(15 23 42 / 0.12), inset 0 0 0 1.5px rgb(0 113 227 / 0.45);
+}
+
+input[type='checkbox']:active:not(:disabled) {
+  transform: scale(0.9);
+}
+
+input[type='checkbox']::before {
+  content: '';
+  width: 0.65em;
+  height: 0.65em;
+  transform: scale(0);
+  transition: transform 220ms var(--ease-spring);
+  background-color: #fff;
+  clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 24%, 86% 10%, 38% 72%);
+}
+
+input[type='checkbox']:checked,
+input[type='checkbox']:indeterminate {
+  background-color: #0071e3;
+  box-shadow: 0 2px 6px -2px rgb(0 113 227 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.2);
+}
+
+input[type='checkbox']:checked::before {
+  transform: scale(1);
+}
+
+input[type='checkbox']:indeterminate::before {
+  transform: scale(1);
+  clip-path: inset(40% 10% 40% 10% round 2px);
+}
+
+input[type='checkbox']:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px rgb(0 113 227 / 0.6), var(--soft-focus);
+}
+
+input[type='checkbox']:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.dark input[type='checkbox'] {
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.5), inset 0 0 0 1.5px rgb(255 255 255 / 0.16);
+}
+
+.dark input[type='checkbox']:hover:not(:disabled) {
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.5), inset 0 0 0 1.5px rgb(10 132 255 / 0.6);
+}
+
+.dark input[type='checkbox']:checked,
+.dark input[type='checkbox']:indeterminate {
+  background-color: #0a84ff;
+  box-shadow: 0 2px 8px -2px rgb(10 132 255 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.18);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+  }
 }
 
 * {
@@ -114,11 +277,11 @@ body {
 }
 
 .prose h2 {
-  @apply mt-10 mb-4 text-xl font-semibold text-slate-900 dark:text-slate-100;
+  @apply mt-10 mb-4 text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100;
 }
 
 .prose h3 {
-  @apply mt-6 mb-3 text-lg font-semibold text-slate-900 dark:text-slate-100;
+  @apply mt-6 mb-3 text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100;
 }
 
 .prose p {
@@ -136,6 +299,22 @@ body {
 
 .prose li {
   @apply mb-2;
+}
+
+.guide-prose th:first-child {
+  border-radius: 0.75rem 0 0 0.75rem;
+}
+
+.guide-prose th:last-child {
+  border-radius: 0 0.75rem 0.75rem 0;
+}
+
+.guide-prose tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.guide-prose li::marker {
+  color: rgb(0 113 227 / 0.7);
 }
 
 /* Override sky (teal) colors to use Apple blue */

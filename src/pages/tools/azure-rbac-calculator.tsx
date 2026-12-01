@@ -22,7 +22,7 @@ import { PERFORMANCE } from '@/config/constants';
 import { useClickOutside } from '@/hooks/useClickOutside';
 import LoadingSpinner from '@/components/shared/LoadingSpinner';
 import ErrorBox from '@/components/shared/ErrorBox';
-import Button from '@/components/shared/Button';
+import Button, { ResetIcon } from '@/components/shared/Button';
 
 // Import config
 import { azureRbacConfig } from '@/lib/rbacConfig';
@@ -246,6 +246,18 @@ export default function AzureRbacCalculatorPage({ roleCount, namespaceCount }: R
     }
   }, [isSimpleMode, setActionsInputDirect, clearSearch]);
 
+  const hasSomethingToClear = Boolean(
+    actionsInput.trim() ||
+      selectedService ||
+      serviceSearch ||
+      selectedActions.length ||
+      actionSearch ||
+      results.length ||
+      error ||
+      roleSearchQuery ||
+      selectedRoles.length
+  );
+
   const handleClear = useCallback(() => {
     clearSearch();
     clearServices();
@@ -393,13 +405,12 @@ export default function AzureRbacCalculatorPage({ roleCount, namespaceCount }: R
           <p className="text-sm text-slate-600 dark:text-slate-300 max-w-3xl">
             {getDescription()}
           </p>
+          {(roleCount > 0 || namespaceCount > 0) && (
+            <p className="text-xs text-slate-400 dark:text-slate-500">
+              Analyzing <span className="font-medium text-slate-500 dark:text-slate-400">{roleCount}</span> built-in roles across <span className="font-medium text-slate-500 dark:text-slate-400">{namespaceCount}</span> Azure resource providers
+            </p>
+          )}
         </div>
-
-        {(roleCount > 0 || namespaceCount > 0) && (
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Analyzing {roleCount} built-in roles across {namespaceCount} Azure resource providers.
-          </p>
-        )}
 
         {/* Mode Tabs */}
         <ModeTabs
@@ -498,7 +509,9 @@ export default function AzureRbacCalculatorPage({ roleCount, namespaceCount }: R
                 </Button>
                 <Button
                   type="button"
-                  variant="secondary"
+                  variant="subtle"
+                  icon={<ResetIcon />}
+                disabled={!hasSomethingToClear}
                   onClick={handleClear}
                 >
                   Clear

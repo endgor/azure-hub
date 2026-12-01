@@ -272,7 +272,7 @@ const RoleResultsTable = memo(function RoleResultsTable({ results, roleSystem }:
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
             Recommended Roles
@@ -399,7 +399,7 @@ const RoleResultsTable = memo(function RoleResultsTable({ results, roleSystem }:
                 <th className={tableHeadCell}>
                   <button
                     onClick={() => handleSort('roleType')}
-                    className="flex items-center hover:text-sky-600 dark:hover:text-sky-400"
+                    className="flex items-center whitespace-nowrap hover:text-sky-600 dark:hover:text-sky-400"
                   >
                     Role Type
                     <SortIcon field="roleType" />
@@ -479,15 +479,15 @@ const RoleResultsTable = memo(function RoleResultsTable({ results, roleSystem }:
                     {/* Expanded Details Row */}
                     {isExpanded && (
                       <tr>
-                        <td colSpan={6} className="px-4 py-3">
-                          <div className="space-y-4">
+                        <td colSpan={6} className="px-4 pb-5 pt-2">
+                          <div className="space-y-5">
                             {/* Description */}
                             {result.role.description && (
                               <div>
-                                <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-2">
+                                <h4 className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
                                   Description
                                 </h4>
-                                <p className="text-sm text-slate-600 dark:text-slate-300">
+                                <p className="text-sm text-slate-700 dark:text-slate-200">
                                   {result.role.description}
                                 </p>
                               </div>
@@ -496,10 +496,10 @@ const RoleResultsTable = memo(function RoleResultsTable({ results, roleSystem }:
                             <ExpandedRoleDetails result={result} permissions={granted} roleSystem={roleSystem} />
                             {/* Role ID */}
                             <div>
-                              <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-2">
+                              <h4 className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
                                 Role ID
                               </h4>
-                              <div className="font-mono text-xs text-slate-600 dark:text-slate-400 break-all">
+                              <div className="font-mono text-xs text-slate-700 dark:text-slate-300 break-all">
                                 {result.role.id}
                               </div>
                             </div>
@@ -526,7 +526,7 @@ function MatchingSummary({ result, roleSystem }: { result: AnyRoleResult; roleSy
     : 0;
 
   return (
-    <div className="flex flex-col gap-0.5">
+    <div className="flex flex-col gap-0.5 whitespace-nowrap">
       {result.matchingActions.length > 0 && (
         <span className="flex items-center gap-1">
           {roleSystem === 'azure' && (
@@ -560,7 +560,7 @@ function findMatchedPatterns(grantedPatterns: string[], requestedActions: string
   return matched;
 }
 
-const planeBadge = 'inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide';
+const planeBadge = 'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold';
 
 function PermissionPlaneSection({
   badge,
@@ -570,7 +570,9 @@ function PermissionPlaneSection({
   matched,
   onlyMatching,
   grouping,
+  headerAction,
 }: {
+  headerAction?: React.ReactNode;
   badge: string | null;
   badgeClass: string;
   granted: string[];
@@ -582,12 +584,13 @@ function PermissionPlaneSection({
   if (granted.length === 0 && denied.length === 0) return null;
 
   return (
-    <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800 space-y-3">
+    <div className="space-y-4 rounded-2xl bg-slate-900/[0.025] p-4 dark:bg-white/[0.03]">
       <div className="flex flex-wrap items-center gap-2">
         {badge && <span className={`${planeBadge} ${badgeClass}`}>{badge}</span>}
-        <span className="text-xs text-slate-500 dark:text-slate-400">
+        <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
           {granted.length} granted
         </span>
+        {headerAction && <div className="ml-auto">{headerAction}</div>}
       </div>
 
       {granted.length > 0 && (
@@ -600,9 +603,9 @@ function PermissionPlaneSection({
       )}
 
       {denied.length > 0 && !onlyMatching && (
-        <div className="border-t border-slate-200 pt-3 dark:border-slate-700">
-          <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400">
-            Excluded <span className="tabular-nums font-medium text-slate-400 dark:text-slate-500">{denied.length}</span>
+        <div className="border-t border-slate-900/[0.06] pt-4 dark:border-white/[0.06]">
+          <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-rose-500/[0.08] px-2.5 py-0.5 text-xs font-semibold text-rose-700 dark:bg-rose-400/[0.12] dark:text-rose-300">
+            Excluded <span className="tabular-nums">{denied.length}</span>
           </div>
           <PermissionList
             permissions={denied}
@@ -648,26 +651,25 @@ function ExpandedRoleDetails({
   const requestedCount = result.matchingActions.length + matchingDataActions.length;
   const grantedTotal = permissions.actions.length + permissions.dataActions.length;
 
+  const onlyMatchingToggle = requestedCount > 0 ? (
+    <label className="flex cursor-pointer select-none items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
+      <input
+        type="checkbox"
+        checked={onlyMatching}
+        onChange={() => setOnlyMatching(!onlyMatching)}
+      />
+      Only matching
+    </label>
+  ) : null;
+  const controlHasContent = permissions.actions.length > 0 || permissions.notActions.length > 0;
+
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-          Permissions
-        </h4>
-        {requestedCount > 0 && (
-          <label className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <input
-              type="checkbox"
-              checked={onlyMatching}
-              onChange={() => setOnlyMatching(!onlyMatching)}
-              className="h-3.5 w-3.5 rounded border-slate-300 text-sky-600 focus:ring-2 focus:ring-sky-500/50 dark:border-slate-600 dark:bg-slate-800"
-            />
-            Only matching
-          </label>
-        )}
-      </div>
+      <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+        Permissions
+      </h4>
 
-      <p className="text-xs text-slate-500 dark:text-slate-400">
+      <p className="text-sm text-slate-700 dark:text-slate-200">
         Covers all {requestedCount} requested {pluralize(requestedCount, 'action')} and grants{' '}
         {grantedTotal} permission {pluralize(grantedTotal, 'entry', 'entries')}.
       </p>
@@ -680,6 +682,7 @@ function ExpandedRoleDetails({
         matched={matchedActions}
         onlyMatching={onlyMatching}
         grouping={roleSystem}
+        headerAction={controlHasContent ? onlyMatchingToggle : null}
       />
 
       <PermissionPlaneSection
@@ -690,6 +693,7 @@ function ExpandedRoleDetails({
         matched={matchedDataActions}
         onlyMatching={onlyMatching}
         grouping={roleSystem}
+        headerAction={controlHasContent ? null : onlyMatchingToggle}
       />
     </div>
   );

@@ -272,19 +272,12 @@ export default function PrivateDnsZones() {
         ) : (
           <>
             <div className="space-y-3">
-              <div className="flex items-center gap-2">
-                <SearchInput
-                  placeholder="Search services or DNS zones..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  maxWidth="full"
-                />
-                <ExportMenu
-                  options={exportOptions}
-                  itemCount={filteredEntries.length}
-                  isExporting={isExporting}
-                />
-              </div>
+              <SearchInput
+                placeholder="Search services or DNS zones..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                maxWidth="full"
+              />
 
               <div className="flex flex-wrap items-center gap-2">
                 {(
@@ -326,12 +319,14 @@ export default function PrivateDnsZones() {
               </div>
             )}
 
-            <div className="text-sm text-slate-600 dark:text-slate-300">
-              Showing{' '}
-              <span className="font-semibold text-slate-900 dark:text-slate-100">{filteredEntries.length}</span> of{' '}
-              <span className="font-semibold text-slate-900 dark:text-slate-100">{entries.length}</span> entries
+            <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+              <span>
+                Showing{' '}
+                <span className="font-semibold text-slate-900 dark:text-slate-100">{filteredEntries.length}</span> of{' '}
+                <span className="font-semibold text-slate-900 dark:text-slate-100">{entries.length}</span> entries
+              </span>
               {searchTerm && (
-                <span className="ml-2 rounded-full border border-sky-200 bg-sky-100 px-3 py-1 text-xs font-semibold uppercase text-sky-700 dark:border-sky-800 dark:bg-sky-900/30 dark:text-sky-200">
+                <span className="rounded-full bg-[#0071e3]/[0.08] px-3 py-1 text-xs font-semibold text-[#0060c8] dark:bg-[#0A84FF]/[0.14] dark:text-[#5aa9ff]">
                   Match: &ldquo;{searchTerm}&rdquo;
                 </span>
               )}
@@ -339,21 +334,30 @@ export default function PrivateDnsZones() {
 
             {filteredEntries.length > 0 ? (
               <div className="space-y-8">
-                {groupedEntries.map(([category, categoryEntries]) => (
+                {groupedEntries.map(([category, categoryEntries], groupIndex) => (
                   <div key={category} className="space-y-3">
-                    <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      {category}
-                      <span className="ml-2 font-normal text-slate-400 dark:text-slate-500">({categoryEntries.length})</span>
-                    </h2>
+                    <div className="flex items-end justify-between gap-3">
+                      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                        {category}
+                        <span className="ml-2 font-normal text-slate-400 dark:text-slate-500">({categoryEntries.length})</span>
+                      </h2>
+                      {groupIndex === 0 && (
+                        <ExportMenu
+                          options={exportOptions}
+                          itemCount={filteredEntries.length}
+                          isExporting={isExporting}
+                        />
+                      )}
+                    </div>
                     <div className={tableShell}>
-                      <table className={`w-full min-w-[62rem] table-fixed ${tableClass}`}>
+                      <table className={`w-full min-w-[62rem] ${tableClass}`}>
                         <thead>
                           <tr className={tableHeadRow}>
-                            <th className={`w-[24%] ${tableHeadCell}`}>Service</th>
-                            <th className={`w-[12%] ${tableHeadCell}`}>Subresource</th>
-                            <th className={`w-[33%] ${tableHeadCell}`}>Private DNS Zone</th>
+                            <th className={`w-[21%] ${tableHeadCell}`}>Service</th>
+                            <th className={`w-[14%] ${tableHeadCell}`}>Subresource</th>
+                            <th className={`w-[36%] ${tableHeadCell}`}>Private DNS Zone</th>
                             <th className={`hidden w-[21%] lg:table-cell ${tableHeadCell}`}>Public Forwarders</th>
-                            {cloudFilter === 'all' && <th className={`w-[10%] ${tableHeadCell}`}>Cloud</th>}
+                            {cloudFilter === 'all' && <th className={`w-[9%] ${tableHeadCell}`}>Cloud</th>}
                           </tr>
                         </thead>
                         <tbody className={tableBody}>
@@ -380,7 +384,7 @@ export default function PrivateDnsZones() {
                                     {entry.subresources.map((sub) => (
                                       <code
                                         key={sub}
-                                        className={`min-w-0 break-words ${cellChip}`}
+                                        className={cellChip}
                                       >
                                         {sub}
                                       </code>
@@ -391,9 +395,7 @@ export default function PrivateDnsZones() {
                                   <div className="flex flex-col gap-1">
                                     {entry.dnsZoneNames.map((zone) => (
                                       <div key={zone} className="flex items-center">
-                                        <code className={`min-w-0 break-words ${cellChipAccent}`}>
-                                          <Breakable text={zone} />
-                                        </code>
+                                        <code className={cellChipAccent}>{zone}</code>
                                         <CopyButton text={zone} />
                                       </div>
                                     ))}
@@ -425,7 +427,7 @@ export default function PrivateDnsZones() {
                                 {cloudFilter === 'all' && (
                                   <td className={tableCell}>
                                     <span
-                                      className={`inline-block whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                                      className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                                         entry.cloud === 'Commercial'
                                           ? 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300'
                                           : entry.cloud === 'Government'

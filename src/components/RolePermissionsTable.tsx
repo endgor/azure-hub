@@ -186,9 +186,9 @@ export default function RolePermissionsTable({ roles }: RolePermissionsTableProp
   );
 
   return (
-    <div className="rounded-xl bg-white p-4 dark:bg-slate-900 md:p-6">
+    <div className="surface p-4 md:p-6">
       {/* Header */}
-      <div className="flex items-center justify-between mb-1">
+      <div className="mb-1 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
             Role Permissions

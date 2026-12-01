@@ -104,12 +104,12 @@ export default function ExportMenu({
         )}
 
         {isOpen && (
-          <div className="absolute right-0 z-20 mt-1 w-44 rounded-lg bg-white py-1 shadow-lg ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700">
+          <div className="absolute right-0 z-20 mt-2 w-48 origin-top-right animate-pop-in rounded-3xl bg-[var(--surface-bg)] p-1.5 shadow-soft-lg">
             {options.map((option) => (
               <button
                 key={option.format}
                 onClick={() => handleOptionClick(option)}
-                className="flex w-full items-center gap-3 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-700"
+                className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-xs text-slate-700 transition hover:bg-slate-900/[0.05] dark:text-slate-300 dark:hover:bg-white/[0.06]"
                 role="menuitem"
               >
                 <span className="w-8 shrink-0 text-right text-slate-400">{option.extension.replace('.', '').toUpperCase()}</span>

@@ -7,6 +7,7 @@ import { GetStaticProps } from 'next';
 import siteData from '@/generated/site-data.json';
 import type { GeneratedSiteData } from '@/types/generatedSiteData';
 import { AzureFileMetadata } from '@/types/azure';
+import Select from '@/components/shared/Select';
 
 interface AboutProps {
   fileMetadata: AzureFileMetadata[];
@@ -130,18 +131,12 @@ function FeedbackForm() {
             <label htmlFor="feedback-type" className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
               Type
             </label>
-            <select
+            <Select
               id="feedback-type"
               value={type}
-              onChange={(e) => setType(e.target.value)}
-              className={inputClass}
-            >
-              {FEEDBACK_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
+              onChange={setType}
+              options={FEEDBACK_TYPES.map((t) => ({ value: t, label: t }))}
+            />
           </div>
 
           <div>

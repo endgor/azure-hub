@@ -77,7 +77,7 @@ export function Sidebar({
       {/* Mobile menu backdrop */}
       {isMobileMenuOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-40 bg-slate-900/30 backdrop-blur-md md:hidden"
           onClick={onMobileMenuClose}
           aria-hidden="true"
         />
@@ -85,13 +85,13 @@ export function Sidebar({
 
       {/* Sidebar */}
       <aside
-        className={`flex-col border-r border-slate-200 bg-[#F3F4F6]/95 backdrop-blur transition-all duration-200 ease-out dark:border-[#363638] dark:bg-[#1B1B1C]/95 ${
+        className={`flex-col bg-[var(--surface-bg)] shadow-soft-lg transition-[width] duration-300 ease-soft md:m-3 md:mr-0 md:rounded-[1.75rem] md:shadow-soft ${
           isMobileMenuOpen
-            ? 'fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] md:relative md:max-w-none'
+            ? 'fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] rounded-r-[1.75rem] md:relative md:inset-auto md:max-w-none'
             : 'relative hidden md:flex'
-        } ${isSidebarCollapsed ? 'md:w-20' : 'md:w-72'}`}
+        } ${isSidebarCollapsed ? 'md:w-[5.25rem]' : 'md:w-72'}`}
       >
-        <div className="relative flex items-center justify-center px-4 py-5">
+        <div className="relative flex items-center justify-center px-4 pb-4 pt-6">
           <Link href="/" className="flex min-w-0 items-center justify-center gap-2.5" aria-label="Azure Hub home">
             <LogoMark className="h-[22px] w-auto shrink-0 text-sky-600 dark:text-sky-500" />
             <span
@@ -105,7 +105,7 @@ export function Sidebar({
           {/* Mobile close button */}
           <button
             type="button"
-            className="absolute right-4 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:border-slate-300 hover:text-slate-700 md:hidden dark:border-[#363638] dark:bg-[#2C2C2E] dark:text-slate-200 dark:hover:border-[#363638] dark:hover:text-slate-100"
+            className="press absolute right-4 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full surface-well text-slate-500 hover:text-slate-700 md:hidden dark:text-slate-200 dark:hover:text-slate-100"
             onClick={onMobileMenuClose}
             aria-label="Close navigation menu"
           >
@@ -122,17 +122,17 @@ export function Sidebar({
           </button>
         </div>
 
-        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-6" onScroll={hideTooltip}>
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-6" onScroll={hideTooltip}>
           {navSections.flatMap((section) => section.items).map((item) => {
             const active = matchRoute(item.href);
             const disabled = item.disabled;
             const baseClasses =
-              'group flex items-center gap-2 rounded-lg px-3 py-2 text-base font-medium transition-colors md:py-1.5 md:text-sm';
+              'group flex items-center gap-3 rounded-2xl px-2 py-1.5 text-base font-semibold press md:text-sm';
             const stateClasses = disabled
               ? 'cursor-not-allowed text-slate-300 dark:text-slate-700'
               : active
-              ? 'bg-sky-50 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-200';
+              ? 'bg-[#0071e3]/[0.08] text-[#0060c8] dark:bg-[#0A84FF]/[0.14] dark:text-[#5aa9ff]'
+              : 'text-slate-600 hover:bg-slate-900/[0.04] hover:text-slate-800 dark:text-slate-300 dark:hover:bg-white/[0.05] dark:hover:text-slate-100';
 
             return (
               <Link
@@ -155,9 +155,13 @@ export function Sidebar({
                 }}
               >
                 <span
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors"
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-all duration-300 ease-soft ${
+                    active
+                      ? 'bg-[var(--surface-bg)] text-[#0071e3] shadow-soft-sm dark:bg-[#2a2a2d] dark:text-[#4da3ff]'
+                      : 'group-hover:scale-105'
+                  }`}
                 >
-                  {ICONS[item.icon](active)}
+                  {ICONS[item.icon](false)}
                 </span>
                 <span className={`whitespace-nowrap ${isSidebarCollapsed ? 'md:hidden' : 'block'}`}>{item.label}</span>
                 {item.comingSoon && !isSidebarCollapsed && (
@@ -171,10 +175,10 @@ export function Sidebar({
         </nav>
 
         {/* Desktop collapse/expand button */}
-        <div className="hidden border-t border-slate-200 px-3 py-3 md:block dark:border-[#363638]">
+        <div className="hidden px-3 pb-4 pt-2 md:block">
           <button
             type="button"
-            className={`group flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200 ${
+            className={`group flex w-full items-center gap-3 rounded-2xl px-2 py-1.5 text-sm font-semibold text-slate-500 press surface-well hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 ${
               isSidebarCollapsed ? 'justify-center' : ''
             }`}
             onClick={toggleCollapsed}
@@ -185,7 +189,7 @@ export function Sidebar({
             aria-pressed={isSidebarCollapsed}
             aria-label={isSidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'}
           >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">
               <svg
                 viewBox="0 0 24 24"
                 aria-hidden="true"
@@ -214,7 +218,7 @@ export function Sidebar({
       {tooltip && (
         <div
           role="tooltip"
-          className="pointer-events-none fixed z-[60] -translate-y-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white shadow-lg dark:bg-[#3A3A3C] dark:text-slate-100"
+          className="pointer-events-none fixed z-[60] -translate-y-1/2 animate-pop-in whitespace-nowrap rounded-full bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-soft-lg dark:bg-[#3A3A3C] dark:text-slate-100"
           style={{ top: tooltip.top, left: tooltip.left }}
         >
           {tooltip.label}

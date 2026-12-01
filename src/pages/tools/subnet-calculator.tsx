@@ -6,7 +6,7 @@ import Layout from '@/components/Layout';
 export const getStaticProps: GetStaticProps = async () => {
   return { props: {} };
 };
-import Button from '@/components/shared/Button';
+import Button, { ResetIcon } from '@/components/shared/Button';
 import {
   DEFAULT_NETWORK,
   DEFAULT_PREFIX,
@@ -254,6 +254,16 @@ export default function SubnetCalculatorPage(): ReactElement {
     });
   };
 
+  const hasChangesToReset =
+    formFields.network !== DEFAULT_NETWORK ||
+    formFields.prefix !== DEFAULT_PREFIX.toString() ||
+    state.baseNetwork !== initialNetwork ||
+    state.basePrefix !== DEFAULT_PREFIX ||
+    renderRows.length > 1 ||
+    Object.keys(rowColors).length > 0 ||
+    Object.keys(rowComments).length > 0 ||
+    isColorModeActive;
+
   const handleReset = () => {
     setFormFields({
       network: DEFAULT_NETWORK,
@@ -443,7 +453,7 @@ export default function SubnetCalculatorPage(): ReactElement {
               <Button type="submit" size="md">
                 Go
               </Button>
-              <Button type="button" variant="secondary" size="md" onClick={handleReset}>
+              <Button type="button" variant="subtle" size="md" icon={<ResetIcon />} disabled={!hasChangesToReset} onClick={handleReset}>
                 Reset
               </Button>
             </div>

@@ -77,7 +77,7 @@ export default function IpLookupResults({ results, query }: IpLookupResultsProps
   return (
     <div className="space-y-6">
       {/* Primary Result Card */}
-      <div className="rounded-xl bg-white p-6 dark:bg-slate-900">
+      <div className="surface p-6 md:p-7">
         {/* Header row */}
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
@@ -96,7 +96,7 @@ export default function IpLookupResults({ results, query }: IpLookupResultsProps
             <button
               type="button"
               onClick={handleCopy}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-300"
+              className="press flex h-9 w-9 items-center justify-center rounded-full surface-well text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
               aria-label={copied ? 'Copied!' : 'Copy results'}
             >
               {copied ? (
@@ -163,7 +163,7 @@ export default function IpLookupResults({ results, query }: IpLookupResultsProps
           <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
             {additional.length} Additional {additional.length === 1 ? 'Match' : 'Matches'}
           </h3>
-          <div className="overflow-hidden rounded-xl bg-white dark:bg-slate-900">
+          <div className="surface overflow-hidden p-2">
             <table className={`w-full text-left ${tableClass}`}>
               <thead>
                 <tr className={tableHeadRow}>

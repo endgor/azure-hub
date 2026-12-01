@@ -43,7 +43,7 @@ export default function GuideContent({ html }: GuideContentProps) {
       // Create copy button
       const copyButton = document.createElement('button');
       copyButton.className =
-        'absolute top-3 right-3 px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 bg-white/90 hover:bg-white dark:bg-slate-700/90 dark:hover:bg-slate-700 rounded border border-slate-200 dark:border-slate-600 transition-all backdrop-blur-sm z-10';
+        'press absolute top-2.5 right-2.5 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-[var(--surface-bg)] text-slate-500 shadow-soft-sm hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100';
       copyButton.innerHTML = COPY_ICON;
       copyButton.title = 'Copy code';
 
@@ -70,7 +70,7 @@ export default function GuideContent({ html }: GuideContentProps) {
         // Create toggle button
         const toggleButton = document.createElement('button');
         toggleButton.className =
-          'mt-2 px-4 py-2 text-sm font-medium text-sky-600 hover:text-sky-700 dark:text-sky-300 dark:hover:text-sky-200 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-md transition-colors';
+          'press mt-2 rounded-full bg-[#0071e3]/[0.09] px-4 py-1.5 text-xs font-semibold text-[#0060c8] hover:bg-[#0071e3]/[0.15] dark:bg-[#0A84FF]/[0.16] dark:text-[#64b0ff]';
         toggleButton.textContent = '▼ Show more';
         toggleButton.setAttribute('aria-expanded', 'false');
 
@@ -96,30 +96,31 @@ export default function GuideContent({ html }: GuideContentProps) {
 
       // Reset pre styles
       pre.style.margin = '0';
-      pre.style.borderRadius = '0.5rem';
+      pre.style.borderRadius = '1rem';
     });
   }, [html]);
 
   return (
     <article
       ref={contentRef}
-      className="prose prose-slate max-w-none dark:prose-invert
-        prose-headings:font-semibold prose-headings:text-slate-900 dark:prose-headings:text-slate-100
+      className="guide-prose prose prose-slate max-w-none dark:prose-invert
+        prose-headings:font-bold prose-headings:tracking-tight prose-headings:text-slate-900 dark:prose-headings:text-slate-100
         prose-h1:text-2xl prose-h1:mb-4
         prose-h2:text-xl prose-h2:mt-8 prose-h2:mb-4
         prose-h3:text-lg prose-h3:mt-6 prose-h3:mb-3
-        prose-p:text-slate-600 dark:prose-p:text-slate-300 prose-p:leading-7
-        prose-a:text-sky-600 dark:prose-a:text-sky-300 prose-a:no-underline hover:prose-a:underline
-        prose-code:text-sky-600 dark:prose-code:text-sky-300 prose-code:bg-slate-100 dark:prose-code:bg-slate-800 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded prose-code:font-medium prose-code:before:content-[''] prose-code:after:content-['']
-        prose-pre:bg-slate-50 dark:prose-pre:bg-slate-800 prose-pre:text-slate-800 dark:prose-pre:text-slate-100 prose-pre:border prose-pre:border-slate-200 dark:prose-pre:border-slate-700
+        prose-p:text-slate-700 dark:prose-p:text-slate-300 prose-p:leading-7
+        prose-a:text-[#0060c8] dark:prose-a:text-[#64b0ff] prose-a:font-semibold prose-a:no-underline hover:prose-a:underline
+        prose-code:text-[#0060c8] dark:prose-code:text-[#7ab8ff] prose-code:bg-[#0071e3]/[0.07] dark:prose-code:bg-[#0A84FF]/[0.12] prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded-md prose-code:text-[0.85em] prose-code:font-medium prose-code:before:content-[''] prose-code:after:content-['']
+        prose-pre:bg-[var(--well-bg)] prose-pre:shadow-[var(--soft-inset)] prose-pre:text-slate-800 dark:prose-pre:text-slate-100
         prose-pre:prose-code:bg-transparent prose-pre:prose-code:p-0 prose-pre:prose-code:text-inherit
-        prose-table:border-collapse prose-table:w-full
-        prose-th:bg-white dark:prose-th:bg-slate-800 prose-th:px-4 prose-th:py-2 prose-th:text-left prose-th:font-semibold prose-th:text-slate-900 dark:prose-th:text-slate-100 prose-th:border prose-th:border-slate-200 dark:prose-th:border-slate-600
-        prose-td:bg-white dark:prose-td:bg-slate-800 prose-td:px-4 prose-td:py-2 prose-td:text-slate-600 dark:prose-td:text-slate-300 prose-td:border prose-td:border-slate-200 dark:prose-td:border-slate-600
+        prose-table:w-full prose-table:border-separate prose-table:border-spacing-0
+        prose-th:bg-slate-900/[0.04] dark:prose-th:bg-white/[0.05] prose-th:px-4 prose-th:py-2.5 prose-th:text-left prose-th:text-xs prose-th:font-semibold prose-th:text-slate-600 dark:prose-th:text-slate-300
+        prose-td:px-4 prose-td:py-3 prose-td:align-top prose-td:text-slate-700 dark:prose-td:text-slate-300 prose-td:border-b prose-td:border-slate-900/[0.06] dark:prose-td:border-white/[0.06]
         prose-ul:list-disc prose-ul:pl-6
         prose-ol:list-decimal prose-ol:pl-6
         prose-li:text-slate-600 dark:prose-li:text-slate-300
-        prose-blockquote:border-l-4 prose-blockquote:border-sky-500 prose-blockquote:pl-4 prose-blockquote:italic prose-blockquote:text-slate-600 dark:prose-blockquote:text-slate-400
+        prose-blockquote:rounded-2xl prose-blockquote:border-0 prose-blockquote:bg-[#0071e3]/[0.06] dark:prose-blockquote:bg-[#0A84FF]/[0.1] prose-blockquote:px-5 prose-blockquote:py-1 prose-blockquote:not-italic prose-blockquote:font-normal prose-blockquote:text-slate-700 dark:prose-blockquote:text-slate-300
+        prose-img:rounded-2xl
         prose-strong:text-slate-900 dark:prose-strong:text-slate-100 prose-strong:font-semibold"
       dangerouslySetInnerHTML={{ __html: html }}
     />

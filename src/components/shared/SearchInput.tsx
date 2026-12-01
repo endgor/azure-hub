@@ -38,9 +38,9 @@ export interface SearchInputProps extends Omit<InputHTMLAttributes<HTMLInputElem
 }
 
 const sizeClasses = {
-  sm: 'px-3 py-2 text-xs',
-  md: 'px-4 py-2.5 text-sm',
-  lg: 'px-4 py-3 text-base',
+  sm: 'px-4 py-2 text-xs',
+  md: 'px-5 py-3 text-sm',
+  lg: 'px-6 py-4 text-base',
 };
 
 const maxWidthClasses = {
@@ -85,7 +85,7 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
     ref
   ) => {
     const defaultIcon = (
-      <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <path
           d="M21 21l-4.8-4.8m0 0A6 6 0 1010 16a6 6 0 006.2-4.6z"
           stroke="currentColor"
@@ -105,18 +105,18 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
       <div className={`relative w-full ${maxWidthClasses[maxWidth]} ${containerClassName}`}>
         <input
           ref={ref}
-          className={`w-full rounded-xl border border-slate-400 bg-white ${sizeClasses[size]} ${
-            shouldShowIcon ? 'pr-12' : ''
-          } transition placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-500 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-sky-400 ${className}`}
+          className={`w-full rounded-full border border-slate-900/[0.1] bg-[var(--surface-bg)] shadow-soft ${sizeClasses[size]} ${
+            shouldShowIcon ? 'pr-14' : ''
+          } text-slate-900 transition duration-300 ease-soft placeholder:text-slate-400 hover:border-slate-900/[0.16] hover:shadow-soft-lg focus:border-[#0071e3]/50 focus:outline-none focus:shadow-[var(--soft-shadow-lg),var(--soft-focus)] dark:border-white/[0.1] dark:hover:border-white/[0.16] dark:focus:border-[#0A84FF]/60 disabled:cursor-not-allowed disabled:opacity-60 dark:text-slate-100 dark:placeholder:text-slate-500 ${className}`}
           type={type}
           {...inputProps}
         />
         {shouldShowIcon && (
           <div
-            className={`absolute inset-y-0 right-0 flex items-center pr-4 text-sky-500 transition dark:text-sky-300 ${
+            className={`absolute inset-y-1.5 right-1.5 flex aspect-square items-center justify-center rounded-full ${
               onIconClick && !isLoading
-                ? 'cursor-pointer hover:text-sky-600 dark:hover:text-sky-400'
-                : 'pointer-events-none'
+                ? 'press cursor-pointer bg-[#0071e3] text-white shadow-soft-accent hover:bg-[#0077ed] dark:bg-[#0A84FF]'
+                : 'pointer-events-none text-slate-400 dark:text-slate-500'
             }`}
             onClick={onIconClick && !isLoading ? onIconClick : undefined}
             role={onIconClick && !isLoading ? 'button' : undefined}

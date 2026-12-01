@@ -25,10 +25,11 @@ export default function PermissionSummaryBar({ permissions, system, label }: Per
       {summary.map(({ group, count }) => (
         <span
           key={group}
-          className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[11px] ${PERMISSION_GROUP_META[group].chip}`}
+          className="inline-flex items-center gap-1.5 rounded-full bg-slate-900/[0.04] px-2.5 py-0.5 text-xs text-slate-600 dark:bg-white/[0.06] dark:text-slate-300"
         >
-          {PERMISSION_GROUP_META[group].label.toLowerCase()}
-          <span className="tabular-nums font-semibold">{count}</span>
+          <span className={`h-1.5 w-1.5 rounded-full ${PERMISSION_GROUP_META[group].dot}`} aria-hidden="true" />
+          {PERMISSION_GROUP_META[group].label}
+          <span className="font-semibold tabular-nums text-slate-900 dark:text-slate-100">{count}</span>
         </span>
       ))}
     </div>

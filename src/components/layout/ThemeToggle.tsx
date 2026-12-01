@@ -20,7 +20,7 @@ export function ThemeToggle({ isDarkMode, onToggle }: ThemeToggleProps) {
     return (
       <button
         type="button"
-        className="flex h-9 w-9 items-center justify-center rounded-md text-slate-400 transition-colors hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
+        className="press flex h-9 w-9 items-center justify-center rounded-full text-slate-400 hover:bg-slate-900/[0.05] hover:text-slate-700 dark:text-slate-500 dark:hover:bg-white/[0.06] dark:hover:text-slate-200"
         aria-label="Toggle theme"
       >
         <SunIcon />
@@ -31,7 +31,7 @@ export function ThemeToggle({ isDarkMode, onToggle }: ThemeToggleProps) {
   return (
     <button
       type="button"
-      className="flex h-9 w-9 items-center justify-center rounded-md text-slate-400 transition-colors hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
+      className="press flex h-9 w-9 items-center justify-center rounded-full text-slate-400 hover:bg-slate-900/[0.05] hover:text-slate-700 dark:text-slate-500 dark:hover:bg-white/[0.06] dark:hover:text-slate-200"
       onClick={onToggle}
       aria-pressed={isDarkMode}
       aria-label={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}

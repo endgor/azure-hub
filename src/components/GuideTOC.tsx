@@ -33,12 +33,12 @@ export default function GuideTOC({ headings }: GuideTOCProps) {
   if (headings.length < 3) return null;
 
   return (
-    <nav aria-label="Table of contents" className="hidden xl:block">
-      <div className="sticky top-10">
-        <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+    <nav aria-label="Table of contents" className="hidden h-full xl:block">
+      <div className="surface sticky top-6 max-h-[calc(100vh-3rem)] overflow-y-auto p-3">
+        <p className="px-3 pb-2 pt-2 text-sm font-bold text-slate-900 dark:text-slate-100">
           On this page
         </p>
-        <ul className="space-y-1.5 text-sm">
+        <ul className="space-y-0.5 text-[13px]">
           {headings.map((heading) => (
             <li key={heading.id}>
               <a
@@ -48,12 +48,12 @@ export default function GuideTOC({ headings }: GuideTOCProps) {
                   document.getElementById(heading.id)?.scrollIntoView({ behavior: 'smooth' });
                   setActiveId(heading.id);
                 }}
-                className={`block border-l-2 transition-colors ${
-                  heading.level === 3 ? 'pl-5' : 'pl-3'
-                } py-1 ${
+                className={`block rounded-xl py-1.5 pr-3 leading-snug transition-colors duration-200 ${
+                  heading.level === 3 ? 'pl-6' : 'pl-3 font-medium'
+                } ${
                   activeId === heading.id
-                    ? 'border-sky-500 text-sky-600 dark:text-sky-400'
-                    : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300'
+                    ? 'bg-[#0071e3]/[0.08] text-[#0060c8] dark:bg-[#0A84FF]/[0.14] dark:text-[#5aa9ff]'
+                    : 'text-slate-500 hover:bg-slate-900/[0.04] hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/[0.05] dark:hover:text-slate-200'
                 }`}
               >
                 {heading.text}

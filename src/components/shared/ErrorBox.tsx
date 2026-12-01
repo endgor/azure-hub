@@ -26,8 +26,8 @@ interface ErrorBoxProps {
 }
 
 const variantStyles: Record<ErrorBoxVariant, string> = {
-  error: 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-400/40 dark:bg-rose-500/10 dark:text-rose-300',
-  warning: 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-200',
+  error: 'bg-rose-50 text-rose-700 shadow-[0_8px_24px_-12px_rgb(225_29_72/0.35)] dark:bg-rose-500/10 dark:text-rose-300',
+  warning: 'bg-amber-50 text-amber-700 shadow-[0_8px_24px_-12px_rgb(217_119_6/0.35)] dark:bg-amber-400/10 dark:text-amber-200',
 };
 
 const titleStyles: Record<ErrorBoxVariant, string> = {
@@ -70,7 +70,7 @@ export default function ErrorBox({
   className = '',
 }: ErrorBoxProps) {
   return (
-    <div className={`rounded-xl border p-5 text-sm ${variantStyles[variant]} ${className}`}>
+    <div className={`rounded-3xl p-5 text-sm ${variantStyles[variant]} ${className}`}>
       {title && (
         <h2 className={`font-semibold ${titleStyles[variant]}`}>
           {title}
