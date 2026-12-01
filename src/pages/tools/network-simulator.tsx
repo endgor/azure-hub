@@ -28,33 +28,29 @@ const COMING_SOON = true;
 
 function ComingSoonOverlay() {
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#f2f4f7]/40 p-4">
-      <div className="w-full max-w-md animate-pop-in rounded-[1.75rem] bg-white/95 p-8 text-center shadow-soft-lg backdrop-blur-md">
-        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-cyan-500/[0.12] text-cyan-600">
-          <Waypoints aria-hidden="true" strokeWidth={1.9} className="h-7 w-7" />
+    <div className="fixed inset-x-0 bottom-6 z-[100] flex justify-center px-4 md:bottom-10">
+      <div className="flex w-full max-w-3xl animate-pop-in flex-col gap-4 rounded-[1.75rem] bg-white/95 p-5 shadow-soft-lg backdrop-blur-md sm:flex-row sm:items-center sm:gap-5 sm:p-6">
+        <span className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-2xl bg-cyan-500/[0.12] text-cyan-600">
+          <Waypoints aria-hidden="true" strokeWidth={1.9} className="h-6 w-6" />
         </span>
-        <span className="mt-5 inline-flex rounded-full bg-cyan-500/[0.12] px-3 py-1 text-xs font-bold uppercase tracking-wide text-cyan-700">
-          Coming soon
-        </span>
-        <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900">Azure Network Simulator</h1>
-        <p className="mt-2 text-sm leading-relaxed text-slate-600">
-          Drag VNets, subnets, firewalls, NSGs and route tables onto a canvas, then trace packets to see effective
-          routes, where traffic is blocked, and asymmetric routing.
-        </p>
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-          <Link
-            href="/"
-            className="press inline-flex items-center rounded-full bg-[#0071e3] px-5 py-2.5 text-sm font-semibold text-white shadow-soft-accent hover:bg-[#0077ed]"
-          >
-            Back to dashboard
-          </Link>
-          <Link
-            href="/tools/subnet-calculator/"
-            className="press inline-flex items-center rounded-full bg-[#0071e3]/[0.09] px-5 py-2.5 text-sm font-semibold text-[#0060c8] hover:bg-[#0071e3]/[0.15]"
-          >
-            Try the Subnet Calculator
-          </Link>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-lg font-bold tracking-tight text-slate-900">Azure Network Simulator</h1>
+            <span className="rounded-full bg-cyan-500/[0.12] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-cyan-700">
+              Coming soon
+            </span>
+          </div>
+          <p className="mt-1 text-sm leading-relaxed text-slate-600">
+            Drag VNets, subnets, firewalls, NSGs and route tables onto a canvas, then trace packets to see effective
+            routes, where traffic is blocked, and asymmetric routing.
+          </p>
         </div>
+        <Link
+          href="/"
+          className="press inline-flex flex-shrink-0 items-center justify-center rounded-full bg-[#0071e3] px-5 py-2.5 text-sm font-semibold text-white shadow-soft-accent hover:bg-[#0077ed]"
+        >
+          Back to dashboard
+        </Link>
       </div>
     </div>
   );
@@ -83,7 +79,7 @@ export default function NetworkSimulatorPage() {
       <div className={figtree.variable} style={{ fontFamily: 'var(--font-netsim), system-ui, sans-serif' }}>
         {COMING_SOON ? (
           <>
-            <div inert aria-hidden="true" className="pointer-events-none fixed inset-0 select-none overflow-hidden opacity-60 blur-[1.5px] saturate-[0.6]">
+            <div inert aria-hidden="true" className="pointer-events-none fixed inset-0 select-none overflow-hidden opacity-75 blur-[1px] saturate-[0.7]">
               <Simulator teaser />
             </div>
             <ComingSoonOverlay />
