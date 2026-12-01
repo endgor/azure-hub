@@ -1,5 +1,7 @@
 import { type ReactElement, useState, useMemo, useCallback } from 'react';
+import { Check, Link2, X } from 'lucide-react';
 import ExportMenu, { type ExportOption } from '@/components/shared/ExportMenu';
+import { toolbarButtonClass } from './toolbarStyles';
 import ColorPicker from './ColorPicker';
 import AzureImportModal from './AzureImportModal';
 import type { ShareStatus } from '@/hooks/subnet/useSubnetShare';
@@ -91,7 +93,7 @@ export default function SubnetToolbar({
   ], [handleExport]);
 
   return (
-    <div className="flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-700 dark:bg-slate-800/60">
+    <div className="flex flex-wrap items-center gap-0.5 rounded-full border border-slate-900/[0.08] bg-[var(--surface-bg)] p-1 shadow-soft-sm dark:border-white/[0.1]">
       {/* Color Picker */}
       <div className="flex items-center gap-1">
         <ColorPicker
@@ -126,14 +128,15 @@ export default function SubnetToolbar({
         <button
           type="button"
           onClick={onShare}
-          className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
+          className={
             shareStatus === 'copied'
-              ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400'
+              ? 'press flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500/[0.12] text-emerald-600 dark:text-emerald-400'
               : shareStatus === 'error'
-                ? 'bg-rose-50 text-rose-500 dark:bg-rose-500/10 dark:text-rose-400'
-                : 'text-slate-400 hover:bg-slate-100 hover:text-sky-600 dark:hover:bg-slate-800 dark:hover:text-sky-400'
-          }`}
+                ? 'press flex h-9 w-9 items-center justify-center rounded-full bg-rose-500/[0.1] text-rose-600 dark:text-rose-400'
+                : toolbarButtonClass()
+          }
           disabled={isGeneratingShare}
+          title="Copy shareable link"
           aria-label={
             shareStatus === 'copied'
               ? 'Link copied'
@@ -143,30 +146,20 @@ export default function SubnetToolbar({
           }
         >
           {shareStatus === 'copied' ? (
-            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-            </svg>
+            <Check aria-hidden="true" strokeWidth={2.2} className="h-4 w-4" />
           ) : shareStatus === 'error' ? (
-            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 6l12 12M6 18L18 6" />
-            </svg>
+            <X aria-hidden="true" strokeWidth={2.2} className="h-4 w-4" />
           ) : (
-            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M13.5 7.5l3-3a3 3 0 114.243 4.243l-3 3M10.5 16.5l-3 3a3 3 0 11-4.243-4.243l3-3M8.25 15.75l7.5-7.5"
-              />
-            </svg>
+            <Link2 aria-hidden="true" strokeWidth={2} className="h-4 w-4" />
           )}
         </button>
         {shareStatus === 'copied' && (
-          <span className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-600 dark:text-emerald-400">
-            Link copied!
+          <span className="pr-3 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+            Link copied
           </span>
         )}
         {shareStatus === 'error' && (
-          <span className="text-xs font-semibold uppercase tracking-[0.2em] text-rose-500 dark:text-rose-400">
+          <span className="pr-3 text-xs font-semibold text-rose-600 dark:text-rose-400">
             Copy failed
           </span>
         )}

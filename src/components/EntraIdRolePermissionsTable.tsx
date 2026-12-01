@@ -144,7 +144,7 @@ export default function EntraIdRolePermissionsTable({ roles }: EntraIdRolePermis
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
             Role Permissions

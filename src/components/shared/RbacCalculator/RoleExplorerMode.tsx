@@ -2,7 +2,7 @@ import { RefObject } from 'react';
 import type { RoleSystemConfig } from '@/lib/rbacConfig';
 import SelectionChips, { type SelectionChip } from '@/components/SelectionChips';
 import SearchInput from '@/components/shared/SearchInput';
-import Button from '@/components/shared/Button';
+import Button, { ResetIcon } from '@/components/shared/Button';
 
 /**
  * Generic role type that supports both Azure RBAC and Entra ID roles
@@ -117,7 +117,9 @@ export default function RoleExplorerMode<T extends GenericRole>({
         </Button>
         <Button
           type="button"
-          variant="secondary"
+          variant="subtle"
+          icon={<ResetIcon />}
+          disabled={selectedRoleChips.length === 0}
           onClick={onClear}
         >
           Clear

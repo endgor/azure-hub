@@ -3,12 +3,18 @@ import type { AppProps } from 'next/app';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useEffect } from 'react';
-import { Inter } from 'next/font/google';
+import { Figtree, Red_Hat_Mono } from 'next/font/google';
 
-const inter = Inter({
+const sans = Figtree({
   subsets: ['latin'],
   display: 'swap',
-  variable: '--font-inter',
+  variable: '--font-sans',
+});
+
+const mono = Red_Hat_Mono({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-mono',
 });
 
 export default function App({ Component, pageProps }: AppProps) {
@@ -64,7 +70,7 @@ export default function App({ Component, pageProps }: AppProps) {
       <Head>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
       </Head>
-      <div className={`${inter.variable} font-sans`}>
+      <div className={`${sans.variable} ${mono.variable} font-sans`}>
         <Component {...pageProps} />
       </div>
     </>

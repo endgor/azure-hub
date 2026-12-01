@@ -29,50 +29,50 @@ interface PermissionGroupMeta {
   label: string;
   /** Text colour for the group heading. */
   accent: string;
-  /** Background + text for the summary chip. */
-  chip: string;
+  /** Colour of the dot that marks the group on summary chips. */
+  dot: string;
 }
 
 export const PERMISSION_GROUP_META: Record<PermissionGroup, PermissionGroupMeta> = {
   read: {
     label: 'Read',
     accent: 'text-slate-500 dark:text-slate-400',
-    chip: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+    dot: 'bg-slate-400',
   },
   write: {
     label: 'Write',
     accent: 'text-amber-600 dark:text-amber-400',
-    chip: 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300',
+    dot: 'bg-amber-400',
   },
   create: {
     label: 'Create',
     accent: 'text-amber-600 dark:text-amber-400',
-    chip: 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300',
+    dot: 'bg-amber-400',
   },
   update: {
     label: 'Update',
     accent: 'text-orange-600 dark:text-orange-400',
-    chip: 'bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300',
+    dot: 'bg-orange-400',
   },
   delete: {
     label: 'Delete',
     accent: 'text-rose-600 dark:text-rose-400',
-    chip: 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300',
+    dot: 'bg-rose-400',
   },
   action: {
     label: 'Action',
     accent: 'text-indigo-600 dark:text-indigo-400',
-    chip: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300',
+    dot: 'bg-sky-500',
   },
   wildcard: {
     label: 'Wildcard',
     accent: 'text-fuchsia-600 dark:text-fuchsia-400',
-    chip: 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-500/20 dark:text-fuchsia-300',
+    dot: 'bg-violet-400',
   },
   other: {
     label: 'Other',
     accent: 'text-slate-500 dark:text-slate-400',
-    chip: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+    dot: 'bg-slate-300 dark:bg-slate-600',
   },
 };
 

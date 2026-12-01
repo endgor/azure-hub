@@ -42,7 +42,7 @@ export default function Document() {
                   }
 
                   // Set theme-color meta tag immediately to prevent flash
-                  var themeColor = isDark ? '#151515' : '#f1f5f9';
+                  var themeColor = isDark ? '#111112' : '#f2f4f7';
                   var metaThemeColor = document.querySelector('meta[name="theme-color"]');
                   if (metaThemeColor) {
                     metaThemeColor.setAttribute('content', themeColor);

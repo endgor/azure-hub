@@ -40,7 +40,7 @@ interface VmSkuDetailProps {
 
 type PriceDisplay = 'hourly' | 'monthly';
 
-const labelClass = 'block text-xs font-medium text-slate-500 dark:text-slate-400';
+const labelClass = 'block pl-3 text-xs font-medium text-slate-600 dark:text-slate-300';
 
 function Segmented<T extends string>({
   options,

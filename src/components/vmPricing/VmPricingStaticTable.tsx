@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { formatHourly, formatNumber } from '@/lib/vmPricing/pricing';
-import { tableBody, tableClass, tableHeadCellCompact, tableHeadRow, tableShell } from '@/components/shared/tableStyles';
+import { tableBody, tableClass, tableHeadCellCompact, tableHeadRow, tableShell, tableRowStriped } from '@/components/shared/tableStyles';
 
 /** Trimmed row for the build-time default view; the full VmRow would bloat the page data. */
 export interface VmStaticRow {
@@ -62,7 +62,7 @@ export default function VmPricingStaticTable({ rows, caption, totalCount }: VmPr
           </thead>
           <tbody className={tableBody}>
             {rows.map((row) => (
-              <tr key={row.sku} className="transition hover:bg-slate-50 dark:hover:bg-slate-800/50">
+              <tr key={row.sku} className={tableRowStriped}>
                 <td className="whitespace-nowrap px-3 py-2">
                   <Link
                     href={`/tools/vm-pricing/${encodeURIComponent(row.sku)}/`}

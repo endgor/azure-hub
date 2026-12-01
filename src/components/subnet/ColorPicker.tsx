@@ -1,4 +1,6 @@
 import { type ReactElement, useEffect } from 'react';
+import { Highlighter } from 'lucide-react';
+import { toolbarButtonClass, toolbarPanelClass } from './toolbarStyles';
 
 // Excel "Office" theme fill tints (Lighter 80% / Lighter 60%) so exported
 // sheets look native and text stays readable on top.
@@ -54,24 +56,16 @@ export default function ColorPicker({
       <button
         type="button"
         onClick={onToggleColorMode}
-        className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
-          isColorModeActive
-            ? 'bg-slate-100 text-sky-600 dark:bg-slate-800 dark:text-sky-400'
-            : 'text-slate-400 hover:bg-slate-100 hover:text-sky-600 dark:hover:bg-slate-800 dark:hover:text-sky-400'
-        }`}
+        className={toolbarButtonClass(isColorModeActive)}
+        title="Highlight rows"
         aria-pressed={isColorModeActive}
         aria-label={isColorModeActive ? 'Color mode enabled' : 'Toggle color mode'}
       >
-        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-          <path d="M12 21a9 9 0 110-18 9 9 0 018.36 5.7c.4 1-.22 2.1-1.3 2.3h-1.5a2 2 0 00-1.6 3.2l.6.8A2 2 0 0114.9 18H13a1.5 1.5 0 00-1.5 1.5c0 .83.67 1.5.5 1.5z" />
-          <circle cx="7.5" cy="10.5" r="1" fill="currentColor" />
-          <circle cx="10.5" cy="7" r="1" fill="currentColor" />
-          <circle cx="15" cy="7.5" r="1" fill="currentColor" />
-        </svg>
+        <Highlighter aria-hidden="true" strokeWidth={1.9} className="h-[18px] w-[18px]" />
       </button>
 
       {isColorModeActive && (
-        <div className="absolute left-1/2 top-[calc(100%+0.5rem)] z-30 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-lg dark:border-slate-700 dark:bg-slate-800">
+        <div className={toolbarPanelClass}>
           <div className="grid grid-flow-col grid-rows-2 gap-1.5">
             {COLOR_SWATCHES.map((option) => {
               const isSelected = selectedColorId === option.id;
@@ -102,7 +96,7 @@ export default function ColorPicker({
               aria-label="Clear highlight"
             />
           </div>
-          <span className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.25em] text-slate-400 dark:text-slate-500">
+          <span className="whitespace-nowrap text-xs font-medium text-slate-600 dark:text-slate-300">
             Click a row to paint
           </span>
         </div>

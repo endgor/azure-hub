@@ -83,6 +83,12 @@ const NAV_SECTIONS: NavSection[] = [
         label: 'Subnet Calculator',
         href: '/tools/subnet-calculator/',
         icon: 'subnet'
+      },
+      {
+        label: 'Network Simulator',
+        href: '/tools/network-simulator/',
+        icon: 'networkSim',
+        comingSoon: true
       }
     ]
   },
@@ -162,7 +168,7 @@ export default function Layout({
     document.documentElement.classList.toggle('dark', isDarkMode);
 
     // Update theme-color meta tag
-    const themeColor = isDarkMode ? '#151515' : '#f1f5f9';
+    const themeColor = isDarkMode ? '#111112' : '#f2f4f7';
     const metaThemeColor = document.querySelector('meta[name="theme-color"]');
     if (metaThemeColor) {
       metaThemeColor.setAttribute('content', themeColor);
@@ -323,7 +329,7 @@ export default function Layout({
         jsonLd={jsonLd}
       />
 
-      <div className="min-h-screen bg-white text-slate-900 transition-colors dark:bg-[#151515] dark:text-slate-100">
+      <div className="min-h-screen bg-[var(--page-bg)] text-slate-900 transition-colors dark:text-slate-100">
         <div className="flex min-h-screen md:h-screen md:overflow-hidden">
           <Sidebar
             isMobileMenuOpen={isMobileMenuOpen}
@@ -334,7 +340,8 @@ export default function Layout({
 
           <div className="flex min-w-0 flex-1 flex-col">
             {/* Desktop top-right utility bar */}
-            <div className="hidden md:flex items-center justify-end gap-2 bg-[#F8F9FB] px-6 py-3 dark:bg-[#121212]">
+            <div className="hidden md:flex items-center justify-end px-6 pt-4">
+              <div className="flex items-center gap-0.5 rounded-full bg-[var(--surface-bg)] p-1 shadow-soft-sm">
               <Link
                 href="https://github.com/endgor/azure-hub"
                 target="_blank"
@@ -342,23 +349,24 @@ export default function Layout({
                 aria-label="Open the Azure Hub GitHub repository"
                 className="group inline-flex"
               >
-                <span className="flex h-9 w-9 items-center justify-center rounded-md text-slate-400 transition-colors hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300">
+                <span className="press flex h-9 w-9 items-center justify-center rounded-full text-slate-400 hover:bg-slate-900/[0.05] hover:text-slate-700 dark:text-slate-500 dark:hover:bg-white/[0.06] dark:hover:text-slate-200">
                   {ICONS.github(false)}
                 </span>
               </Link>
               <Link href="/about/" aria-label="About Azure Hub" className="group inline-flex">
-                <span className="flex h-9 w-9 items-center justify-center rounded-md text-slate-400 transition-colors hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300">
+                <span className="press flex h-9 w-9 items-center justify-center rounded-full text-slate-400 hover:bg-slate-900/[0.05] hover:text-slate-700 dark:text-slate-500 dark:hover:bg-white/[0.06] dark:hover:text-slate-200">
                   {ICONS.help(false)}
                 </span>
               </Link>
               <ThemeToggle isDarkMode={isDarkMode} onToggle={() => setIsDarkMode((prev) => !prev)} />
+              </div>
             </div>
 
             {/* Mobile header with hamburger button */}
-            <div className="flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:gap-4 dark:border-[#363638] dark:bg-[#1B1B1C] md:hidden">
+            <div className="sticky top-3 z-30 mx-3 mt-3 flex items-center gap-3 rounded-full bg-[var(--surface-bg)]/90 py-1.5 pl-1.5 pr-2 shadow-soft backdrop-blur-xl sm:gap-4 md:hidden">
               <button
                 type="button"
-                className="flex h-10 w-10 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:border-slate-300 hover:text-slate-700 dark:border-[#363638] dark:bg-[#2C2C2E] dark:text-slate-200 dark:hover:border-[#363638] dark:hover:text-slate-100"
+                className="press flex h-10 w-10 items-center justify-center rounded-full surface-well text-slate-500 hover:text-slate-700 dark:text-slate-200 dark:hover:text-slate-100"
                 onClick={() => setIsMobileMenuOpen(true)}
                 aria-label="Open navigation menu"
               >
@@ -387,12 +395,12 @@ export default function Layout({
                   aria-label="GitHub repository"
                   className="group inline-flex"
                 >
-                  <span className="flex h-9 w-9 items-center justify-center rounded-md text-slate-400 transition-colors hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300">
+                  <span className="press flex h-9 w-9 items-center justify-center rounded-full text-slate-400 hover:bg-slate-900/[0.05] hover:text-slate-700 dark:text-slate-500 dark:hover:bg-white/[0.06] dark:hover:text-slate-200">
                     {ICONS.github(false)}
                   </span>
                 </Link>
                 <Link href="/about/" aria-label="About Azure Hub" className="group inline-flex">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-md text-slate-400 transition-colors hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300">
+                  <span className="press flex h-9 w-9 items-center justify-center rounded-full text-slate-400 hover:bg-slate-900/[0.05] hover:text-slate-700 dark:text-slate-500 dark:hover:bg-white/[0.06] dark:hover:text-slate-200">
                     {ICONS.help(false)}
                   </span>
                 </Link>
@@ -400,7 +408,7 @@ export default function Layout({
               </div>
             </div>
 
-            <main className="flex-1 overflow-auto bg-[#F8F9FB] px-4 py-6 md:px-6 md:py-10 dark:bg-[#121212]">
+            <main className="flex-1 overflow-auto px-4 py-6 md:px-8 md:py-8">
               <div className="mx-auto w-full max-w-6xl space-y-6">{children}</div>
             </main>
           </div>

@@ -1,14 +1,14 @@
 import type { ReactNode } from 'react';
 import { AzureIpAddress, AzureCloudName } from '@/types/azure';
 import { CLOUD_LABELS_SHORT as CLOUD_LABELS, CLOUD_STYLES } from '@/lib/cloudConstants';
-import { useState, useMemo, memo, useCallback, useRef } from 'react';
+import { useState, useMemo, memo, useCallback } from 'react';
 import Link from 'next/link';
 import Tooltip from './Tooltip';
 import { cellChip, cellChipAccent, cellMuted, cellPrimary, tableBody, tableCell, tableClass, tableHeadCellSortable, tableHeadRow, tableRow } from './shared/tableStyles';
 import ExportMenu, { ExportOption } from './shared/ExportMenu';
 import { buildUrlWithQuery } from '@/lib/queryUtils';
 import { pluralize } from '@/lib/filenameUtils';
-import { useClickOutside } from '@/hooks/useClickOutside';
+import Select from './shared/Select';
 
 /** Pagination is driven by callbacks on some pages and by links on others. */
 function PageControl({
@@ -160,10 +160,7 @@ const Results = memo(function Results({ results, query, total, hideCloudFilter, 
   const [sortField, setSortField] = useState<SortField>('serviceTagId');
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
   const [cloudFilter, setCloudFilter] = useState<CloudFilter>('all');
-  const [isCloudFilterOpen, setIsCloudFilterOpen] = useState(false);
-  const cloudFilterRef = useRef<HTMLDivElement>(null);
 
-  useClickOutside(cloudFilterRef as React.RefObject<HTMLElement>, () => setIsCloudFilterOpen(false), isCloudFilterOpen);
 
   // Show total available results
   const totalDisplay = total || results.length;
@@ -294,52 +291,14 @@ const Results = memo(function Results({ results, query, total, hideCloudFilter, 
           </div>
           <div className="flex items-center gap-2 flex-shrink-0">
             {!hideCloudFilter && (
-              <div className="relative inline-block text-left" ref={cloudFilterRef}>
-                <button
-                  type="button"
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-sky-200 hover:text-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500/20 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-sky-500"
-                  onClick={() => setIsCloudFilterOpen(!isCloudFilterOpen)}
-                  aria-expanded={isCloudFilterOpen}
-                  aria-haspopup="true"
-                >
-                  <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
-                  </svg>
-                  {CLOUD_FILTER_OPTIONS.find(o => o.value === cloudFilter)?.label}
-                  <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={isCloudFilterOpen ? "M5 15l7-7 7 7" : "M19 9l-7 7-7-7"} />
-                  </svg>
-                </button>
-
-                {isCloudFilterOpen && (
-                  <div className="absolute right-0 z-10 mt-2 w-40 origin-top-right rounded-xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-800">
-                    <div className="py-1" role="menu" aria-orientation="vertical">
-                      {CLOUD_FILTER_OPTIONS.map((option) => (
-                        <button
-                          key={option.value}
-                          onClick={() => {
-                            setCloudFilter(option.value);
-                            setIsCloudFilterOpen(false);
-                          }}
-                          className={`flex w-full items-center gap-3 px-4 py-2 text-left text-sm transition ${
-                            cloudFilter === option.value
-                              ? 'bg-sky-50 text-sky-700 dark:bg-sky-900/20 dark:text-sky-400'
-                              : 'text-slate-700 hover:bg-sky-50 hover:text-sky-700 dark:text-slate-200 dark:hover:bg-sky-900/20 dark:hover:text-sky-400'
-                          }`}
-                          role="menuitem"
-                        >
-                          {cloudFilter === option.value && (
-                            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                            </svg>
-                          )}
-                          <span className={cloudFilter === option.value ? '' : 'ml-7'}>{option.label}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
+              <Select
+                value={cloudFilter}
+                onChange={(value) => setCloudFilter(value as CloudFilter)}
+                options={CLOUD_FILTER_OPTIONS}
+                ariaLabel="Filter by cloud"
+                widthClass="w-44"
+                compact
+              />
             )}
             <ExportMenu
               options={exportOptions}
@@ -369,21 +328,15 @@ const Results = memo(function Results({ results, query, total, hideCloudFilter, 
                   <label htmlFor="pageSize-header" className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
                     Items
                   </label>
-                  <select
+                  <Select
                     id="pageSize-header"
-                    value={pagination.isAll ? 'all' : pagination.pageSize}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      pagination.onPageSizeChange?.(value === 'all' ? 'all' : parseInt(value, 10));
-                    }}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-700 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
-                  >
-                    {pageSizeOptions.map((option) => (
-                      <option key={option} value={option}>
-                        {option === 'all' ? 'All' : option}
-                      </option>
-                    ))}
-                  </select>
+                    value={pagination.isAll ? 'all' : String(pagination.pageSize)}
+                    onChange={(value) => pagination.onPageSizeChange?.(value === 'all' ? 'all' : parseInt(value, 10))}
+                    options={pageSizeOptions.map((option) => ({ value: String(option), label: option === 'all' ? 'All' : String(option) }))}
+                    widthClass="w-24"
+                    panelWidthClass="w-28"
+                    compact
+                  />
                 </div>
               )}
             </div>

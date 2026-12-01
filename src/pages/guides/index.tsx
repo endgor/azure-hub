@@ -18,7 +18,7 @@ export default function GuidesPage({ categories }: GuidesPageProps) {
       <div className="space-y-8">
         {/* Header */}
         <div className="space-y-3">
-          <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100 md:text-2xl lg:text-3xl">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 md:text-3xl lg:text-4xl">
             Azure Guides
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-300 md:text-base">
@@ -35,12 +35,12 @@ export default function GuidesPage({ categories }: GuidesPageProps) {
               <Link
                 key={`${guide.category}-${guide.slug}`}
                 href={`/guides/${guide.category}/${guide.slug}`}
-                className="group block rounded-xl bg-white p-5 transition dark:bg-slate-900"
+                className="surface group block p-5 transition-all duration-300 ease-soft hover:-translate-y-0.5 hover:shadow-soft-lg md:p-6"
               >
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1 space-y-2">
                     <div className="flex items-center gap-3">
-                      <h3 className="text-base font-semibold text-slate-900 group-hover:text-sky-600 dark:text-slate-100 dark:group-hover:text-sky-400">
+                      <h3 className="text-base font-bold text-slate-900 group-hover:text-[#0060c8] dark:text-slate-100 dark:group-hover:text-[#64b0ff]">
                         {guide.meta.title}
                       </h3>
                       <span className="text-xs text-slate-500 dark:text-slate-400">
@@ -59,7 +59,7 @@ export default function GuidesPage({ categories }: GuidesPageProps) {
                         {guide.meta.tags.map((tag) => (
                           <span
                             key={tag}
-                            className="inline-flex items-center rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                            className="inline-flex items-center rounded-full bg-slate-900/[0.05] px-2.5 py-0.5 text-xs font-medium text-slate-600 dark:bg-white/[0.07] dark:text-slate-300"
                           >
                             {tag}
                           </span>
@@ -70,7 +70,7 @@ export default function GuidesPage({ categories }: GuidesPageProps) {
                   <svg
                     viewBox="0 0 20 20"
                     fill="currentColor"
-                    className="h-5 w-5 flex-shrink-0 text-slate-400 transition group-hover:translate-x-1 group-hover:text-sky-600 dark:group-hover:text-sky-400"
+                    className="h-9 w-9 flex-shrink-0 rounded-full p-2 text-slate-400 transition-all duration-300 ease-soft group-hover:translate-x-1 group-hover:bg-[#0071e3] group-hover:text-white group-hover:shadow-soft-accent dark:group-hover:bg-[#0A84FF]"
                     aria-hidden="true"
                   >
                     <path
@@ -84,7 +84,7 @@ export default function GuidesPage({ categories }: GuidesPageProps) {
             ))}
 
           {categories.length === 0 && (
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-8 text-center dark:border-slate-700 dark:bg-slate-800">
+            <div className="surface p-8 text-center">
               <p className="text-slate-600 dark:text-slate-300">
                 No guides available yet. Check back soon!
               </p>

@@ -192,6 +192,14 @@ export default function ServiceTags({ baseServiceTags, lastUpdated }: ServiceTag
   const isSearching = searchTerm.trim().length > 0;
   const showEveryTag = isSearching || showAll;
 
+  const exportMenu = (
+    <ExportMenu
+      options={exportOptions}
+      itemCount={data?.serviceTags ? 1 : 0}
+      isExporting={isExporting}
+    />
+  );
+
   return (
     <Layout
       title="Azure Service Tags - IP Ranges for Every Tag"
@@ -217,19 +225,12 @@ export default function ServiceTags({ baseServiceTags, lastUpdated }: ServiceTag
         </div>
 
         <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <SearchInput
-              placeholder="Search service tags..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              maxWidth="full"
-            />
-            <ExportMenu
-              options={exportOptions}
-              itemCount={data?.serviceTags ? 1 : 0}
-              isExporting={isExporting}
-            />
-          </div>
+          <SearchInput
+            placeholder="Search service tags..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            maxWidth="full"
+          />
 
           {/* Cloud filter buttons */}
           <div className="flex flex-wrap items-center gap-2">
@@ -258,13 +259,16 @@ export default function ServiceTags({ baseServiceTags, lastUpdated }: ServiceTag
 
         {!showEveryTag && !error && (
           <div className="space-y-4">
-            <div className="text-sm text-slate-600 dark:text-slate-300">
-              <span className="font-semibold text-slate-900 dark:text-slate-100">{visibleServices.length}</span> Azure services
-              {cloudFilteredTags.length > 0 && (
-                <span className="ml-2 text-xs text-slate-400 dark:text-slate-500">
-                  {cloudFilteredTags.length} tags including regional variants
-                </span>
-              )}
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="text-sm text-slate-600 dark:text-slate-300">
+                <span className="font-semibold text-slate-900 dark:text-slate-100">{visibleServices.length}</span> Azure services
+                {cloudFilteredTags.length > 0 && (
+                  <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">
+                    {cloudFilteredTags.length} tags including regional variants
+                  </span>
+                )}
+              </div>
+              {exportMenu}
             </div>
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -272,7 +276,7 @@ export default function ServiceTags({ baseServiceTags, lastUpdated }: ServiceTag
                 <Link
                   key={service}
                   href={getServiceTagPath(service)}
-                  className="group rounded-xl bg-white p-4 transition dark:bg-slate-900"
+                  className="surface group p-4 transition-all duration-300 ease-soft hover:-translate-y-0.5 hover:shadow-soft-lg"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="truncate text-sm font-semibold text-slate-900 transition group-hover:text-sky-700 dark:text-slate-100 dark:group-hover:text-sky-200">
@@ -309,24 +313,27 @@ export default function ServiceTags({ baseServiceTags, lastUpdated }: ServiceTag
 
         {showEveryTag && !isLoading && data && (
           <div className="space-y-6">
-            <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600 dark:text-slate-300">
-              <span>
-                Showing <span className="font-semibold text-slate-900 dark:text-slate-100">{filteredServiceTags.length}</span> of{' '}
-                <span className="font-semibold text-slate-900 dark:text-slate-100">{data.serviceTags.length}</span> service tags
-              </span>
-              {searchTerm && (
-                <span className="rounded-full border border-sky-200 bg-sky-100 px-3 py-1 text-xs font-semibold uppercase text-sky-700 dark:border-sky-800 dark:bg-sky-900/30 dark:text-sky-200">
-                  Match: “{searchTerm}”
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600 dark:text-slate-300">
+                <span>
+                  Showing <span className="font-semibold text-slate-900 dark:text-slate-100">{filteredServiceTags.length}</span> of{' '}
+                  <span className="font-semibold text-slate-900 dark:text-slate-100">{data.serviceTags.length}</span> service tags
                 </span>
-              )}
-              {!isSearching && (
-                <button
-                  onClick={() => setShowAll(false)}
-                  className="text-xs text-sky-600 underline decoration-dotted transition hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300"
-                >
-                  Back to services
-                </button>
-              )}
+                {searchTerm && (
+                  <span className="rounded-full bg-[#0071e3]/[0.08] px-3 py-1 text-xs font-semibold text-[#0060c8] dark:bg-[#0A84FF]/[0.14] dark:text-[#5aa9ff]">
+                    Match: “{searchTerm}”
+                  </span>
+                )}
+                {!isSearching && (
+                  <button
+                    onClick={() => setShowAll(false)}
+                    className="text-xs text-sky-600 underline decoration-dotted transition hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300"
+                  >
+                    Back to services
+                  </button>
+                )}
+              </div>
+              {exportMenu}
             </div>
 
             {filteredServiceTags.length > 0 ? (
@@ -335,7 +342,7 @@ export default function ServiceTags({ baseServiceTags, lastUpdated }: ServiceTag
                   <Link
                     key={`${serviceTag.id}-${serviceTag.cloud}`}
                     href={`${getServiceTagPath(serviceTag.id)}?cloud=${encodeURIComponent(serviceTag.cloud)}`}
-                    className="group rounded-xl bg-white p-4 transition dark:bg-slate-900"
+                    className="surface group p-4 transition-all duration-300 ease-soft hover:-translate-y-0.5 hover:shadow-soft-lg"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="truncate text-sm font-semibold text-slate-900 transition group-hover:text-sky-700 dark:text-slate-100 dark:group-hover:text-sky-200">

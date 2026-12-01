@@ -24,7 +24,8 @@ module.exports = {
         },
       },
       fontFamily: {
-        sans: ['var(--font-inter)', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'system-ui', 'sans-serif'],
+        sans: ['var(--font-sans)', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'system-ui', 'sans-serif'],
+        mono: ['var(--font-mono)', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
       typography: {
         DEFAULT: {
@@ -40,6 +41,10 @@ module.exports = {
         },
       },
       keyframes: {
+        'pop-in': {
+          '0%': { opacity: '0', transform: 'translateY(-4px) scale(0.97)' },
+          '100%': { opacity: '1', transform: 'translateY(0) scale(1)' },
+        },
         shake: {
           '0%, 100%': { transform: 'translateX(0)' },
           '15%, 45%, 75%': { transform: 'translateX(-3px)' },
@@ -48,6 +53,7 @@ module.exports = {
       },
       animation: {
         shake: 'shake 0.4s ease-in-out',
+        'pop-in': 'pop-in 180ms cubic-bezier(0.22, 1, 0.36, 1)',
       },
     },
   },

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useClickOutside } from '@/hooks/useClickOutside';
+import { useEdgeAwareAlign } from '@/hooks/useEdgeAwareAlign';
 
 export interface SelectOption {
   value: string;
@@ -44,6 +45,23 @@ const CHECK = (
   </svg>
 );
 
+/** Shared look for every dropdown trigger: Select, FilterPopover and any custom menu button. */
+export function dropdownTriggerClass({
+  isOpen = false,
+  isActive = false,
+  compact = false,
+}: { isOpen?: boolean; isActive?: boolean; compact?: boolean } = {}): string {
+  const state = isOpen
+    ? 'border-[#0071e3]/50 shadow-[var(--soft-shadow-sm),var(--soft-focus)] dark:border-[#0A84FF]/60'
+    : isActive
+      ? 'border-[#0071e3]/40 bg-[#0071e3]/[0.06] text-[#0060c8] shadow-soft-sm hover:shadow-soft dark:border-[#0A84FF]/50 dark:bg-[#0A84FF]/[0.12] dark:text-[#64b0ff]'
+      : 'border-slate-900/[0.1] shadow-soft-sm hover:border-slate-900/[0.16] hover:shadow-soft dark:border-white/[0.1] dark:hover:border-white/[0.16]';
+
+  return `flex items-center justify-between gap-2 rounded-full border bg-[var(--surface-bg)] px-4 py-2 text-left font-medium text-slate-900 press focus-soft disabled:cursor-not-allowed disabled:opacity-60 dark:text-slate-100 ${
+    compact ? 'text-xs' : 'text-sm'
+  } ${state}`;
+}
+
 function normalize(value: string): string {
   return value.toLowerCase().replace(/[_\s-]/g, '');
 }
@@ -70,6 +88,8 @@ export default function Select({
   const containerRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const panelAlign = useEdgeAwareAlign(isOpen, panelRef);
 
   /** Read inside the open effect without making it re-run when either changes. */
   const valueRef = useRef(value);
@@ -207,11 +227,7 @@ export default function Select({
         aria-controls={listboxId}
         aria-haspopup="listbox"
         aria-label={ariaLabel}
-        className={`flex w-full items-center justify-between gap-2 rounded-xl border bg-white px-3 py-2 text-left text-slate-900 transition ${compact ? 'text-xs' : 'text-sm'} focus:outline-none focus:ring-2 focus:ring-sky-500/20 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-slate-800 dark:text-slate-100 ${
-          isOpen
-            ? 'border-sky-500 dark:border-sky-400'
-            : 'border-slate-400 hover:border-slate-500 dark:border-slate-500 dark:hover:border-slate-400'
-        }`}
+        className={`w-full ${dropdownTriggerClass({ isOpen, compact })}`}
       >
         <span className={`truncate ${selected ? '' : 'text-slate-400 dark:text-slate-500'}`}>
           {selected?.label ?? placeholder}
@@ -221,10 +237,13 @@ export default function Select({
 
       {isOpen && (
         <div
-          className={`absolute z-30 mt-1 ${panelWidthClass} overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900`}
+          ref={panelRef}
+          className={`absolute z-30 mt-2 ${panelWidthClass} animate-pop-in overflow-hidden rounded-3xl bg-[var(--surface-bg)] shadow-soft-lg ${
+            panelAlign === 'right' ? 'right-0 origin-top-right' : 'left-0 origin-top-left'
+          }`}
         >
           {searchable && (
-            <div className="border-b border-slate-100 p-2 dark:border-slate-800">
+            <div className="p-2 pb-0">
               <input
                 ref={searchRef}
                 type="text"
@@ -236,12 +255,12 @@ export default function Select({
                 onKeyDown={handleKeyDown}
                 placeholder={searchPlaceholder}
                 aria-label={searchPlaceholder}
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
+                className="w-full rounded-full surface-well px-3.5 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-[var(--surface-bg)] focus-soft dark:text-slate-100"
               />
             </div>
           )}
 
-          <div ref={listRef} id={listboxId} role="listbox" className={`overflow-y-auto py-1 ${maxHeightClass}`}>
+          <div ref={listRef} id={listboxId} role="listbox" className={`overflow-y-auto p-1.5 ${maxHeightClass}`}>
             {rows.length === 0 && (
               <p className="px-3 py-4 text-center text-xs text-slate-500 dark:text-slate-400">No matches</p>
             )}
@@ -263,7 +282,7 @@ export default function Select({
                   data-highlighted={row.index === highlighted}
                   onMouseEnter={() => setHighlighted(row.index)}
                   onClick={() => commit(row.option)}
-                  className={`flex w-full items-start gap-2 px-3 py-1.5 text-left text-sm transition ${
+                  className={`flex w-full items-start gap-2 rounded-2xl px-3 py-2 text-left text-sm transition ${
                     row.index === highlighted ? 'bg-sky-50 dark:bg-sky-500/10' : ''
                   } ${
                     row.option.value === value
