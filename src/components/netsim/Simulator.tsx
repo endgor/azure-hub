@@ -1511,21 +1511,45 @@ function SimulatorInner() {
             cursor: grabbing;
           }
           .netsim-source {
-            width: 12px !important;
-            height: 12px !important;
-            right: -7px !important;
-            background: #fff !important;
-            border: 2px solid #0ea5e9 !important;
+            width: 20px !important;
+            height: 20px !important;
+            min-width: 0 !important;
+            min-height: 0 !important;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 0 !important;
+            border-radius: 9999px !important;
+            background: #0ea5e9 !important;
+            color: #fff;
+            box-shadow: 0 0 0 3px #fff, 0 4px 12px -2px rgba(14, 165, 233, 0.55);
+            cursor: crosshair !important;
             opacity: 0;
-            transition: opacity 150ms ease, transform 150ms ease;
-            z-index: 5;
+            pointer-events: none !important;
+            transition: opacity 120ms ease, background-color 120ms ease;
+            z-index: 6;
+          }
+          .netsim-source svg {
+            pointer-events: none;
+          }
+          .netsim-source-visible {
+            opacity: 1;
+            pointer-events: all !important;
           }
           .netsim-source:hover {
-            transform: translate(0, -50%) scale(1.25);
+            background: #0369a1 !important;
           }
-          .react-flow__node:hover .netsim-source,
-          .react-flow__node.selected .netsim-source {
-            opacity: 1;
+          .netsim-source.react-flow__handle-right {
+            right: -8px !important;
+          }
+          .netsim-source.react-flow__handle-left {
+            left: -8px !important;
+          }
+          .netsim-source.react-flow__handle-top {
+            top: -8px !important;
+          }
+          .netsim-source.react-flow__handle-bottom {
+            bottom: -8px !important;
           }
           .netsim-target {
             position: absolute !important;
@@ -1542,6 +1566,13 @@ function SimulatorInner() {
             opacity: 0;
             pointer-events: none !important;
           }
+          /* Resource drop targets cover the icon and its label (the node is wider than the icon). */
+          .netsim-target.netsim-target-tall {
+            left: -24px !important;
+            top: -6px !important;
+            width: calc(100% + 48px) !important;
+            height: calc(100% + 46px) !important;
+          }
           .netsim-target-active {
             pointer-events: all !important;
             opacity: 1;
@@ -1553,9 +1584,9 @@ function SimulatorInner() {
             outline-offset: 2px;
           }
           .netsim-resize-handle {
-            width: 10px !important;
-            height: 10px !important;
-            border-radius: 4px !important;
+            width: 8px !important;
+            height: 8px !important;
+            border-radius: 2px !important;
             background: #fff !important;
             border: 1.5px solid #0ea5e9 !important;
           }

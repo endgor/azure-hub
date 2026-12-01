@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { Handle, NodeResizer, Position, useConnection, type NodeProps } from '@xyflow/react';
+import { Handle, NodeResizer, Position, useConnection, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
 import { colorOf } from '@/lib/netsim/colors';
 import type {
   ColorId,
@@ -15,17 +15,76 @@ import { useSim, type TraceMark } from './context';
 import type { FlowNode } from './flow';
 import { cx, KindIcon } from './ui';
 
-function ConnectHandles({ nodeId, rounded = 'rounded-2xl' }: { nodeId: string; rounded?: string }) {
+type Side = 'top' | 'right' | 'bottom' | 'left';
+const SIDE_POSITION: Record<Side, Position> = { top: Position.Top, right: Position.Right, bottom: Position.Bottom, left: Position.Left };
+
+/**
+ * One connect handle that appears on the side of the node nearest the cursor and
+ * slides along that edge to meet it. A full-size invisible target accepts drops.
+ */
+function ConnectHandles({ nodeId, rounded = 'rounded-2xl', tallTarget = false }: { nodeId: string; rounded?: string; tallTarget?: boolean }) {
   const connection = useConnection();
   const isDropTarget = connection.inProgress && connection.fromNode?.id !== nodeId;
+  const connectingFromHere = connection.inProgress && connection.fromNode?.id === nodeId;
+  const anchor = useRef<HTMLSpanElement>(null);
+  const [hover, setHover] = useState<{ side: Side; at: number; visible: boolean }>({ side: 'right', at: 0.5, visible: false });
+  const updateNodeInternals = useUpdateNodeInternals();
+
+  useEffect(() => {
+    const box = anchor.current?.parentElement;
+    const node = box?.closest('.react-flow__node');
+    if (!box || !(node instanceof HTMLElement)) return;
+    const onMove = (event: PointerEvent) => {
+      // Keep the handle still while the pointer is on it, so it can be grabbed.
+      if ((event.target as HTMLElement).closest('.netsim-source')) return;
+      const rect = box.getBoundingClientRect();
+      const distances: Record<Side, number> = {
+        top: Math.abs(event.clientY - rect.top),
+        bottom: Math.abs(rect.bottom - event.clientY),
+        left: Math.abs(event.clientX - rect.left),
+        right: Math.abs(rect.right - event.clientX),
+      };
+      const side = (Object.keys(distances) as Side[]).reduce((best, key) => (distances[key] < distances[best] ? key : best), 'right');
+      const raw = side === 'top' || side === 'bottom' ? (event.clientX - rect.left) / rect.width : (event.clientY - rect.top) / rect.height;
+      const at = Math.round(Math.min(0.85, Math.max(0.15, raw)) * 40) / 40;
+      setHover((prev) => (prev.visible && prev.side === side && prev.at === at ? prev : { side, at, visible: true }));
+    };
+    const onLeave = () => setHover((prev) => ({ ...prev, visible: false }));
+    node.addEventListener('pointermove', onMove);
+    node.addEventListener('pointerleave', onLeave);
+    return () => {
+      node.removeEventListener('pointermove', onMove);
+      node.removeEventListener('pointerleave', onLeave);
+    };
+  }, []);
+
+  // React Flow caches handle positions; refresh them so a drag starts where the handle is drawn.
+  useEffect(() => {
+    if (hover.visible) updateNodeInternals(nodeId);
+  }, [hover, nodeId, updateNodeInternals]);
+
+  const offset = `${hover.at * 100}%`;
+  const style = hover.side === 'top' || hover.side === 'bottom' ? { left: offset } : { top: offset };
+
   return (
     <>
-      <Handle type="source" position={Position.Right} className="netsim-source" title="Drag to connect" />
+      <span ref={anchor} hidden />
+      <Handle
+        type="source"
+        position={SIDE_POSITION[hover.side]}
+        style={style}
+        className={cx('netsim-source', (hover.visible || connectingFromHere) && 'netsim-source-visible')}
+        title="Drag to connect"
+      >
+        <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" aria-hidden="true">
+          <path d="M12 6v12M6 12h12" />
+        </svg>
+      </Handle>
       <Handle
         type="target"
         position={Position.Left}
         isConnectableStart={false}
-        className={cx('netsim-target', rounded, isDropTarget && 'netsim-target-active')}
+        className={cx('netsim-target', rounded, tallTarget && 'netsim-target-tall', isDropTarget && 'netsim-target-active')}
       />
     </>
   );
@@ -267,7 +326,7 @@ export const ResourceNode = memo(function ResourceNode({ id, type, data, selecte
             {mark === 'source' ? 'From' : 'To'}
           </span>
         )}
-        <ConnectHandles nodeId={id} rounded="rounded-[18px]" />
+        <ConnectHandles nodeId={id} rounded="rounded-[18px]" tallTarget />
       </div>
       <div className="mt-1.5 w-full px-0.5 text-center leading-tight">
         <InlineName id={id} name={named.name} className="block text-[12px] font-semibold text-slate-700" />
