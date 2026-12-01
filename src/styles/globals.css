@@ -16,7 +16,7 @@
   --soft-shadow: 0 1px 2px rgb(15 23 42 / 0.03), 0 6px 16px -4px rgb(15 23 42 / 0.06), 0 18px 40px -12px rgb(15 23 42 / 0.08);
   --soft-shadow-lg: 0 2px 4px rgb(15 23 42 / 0.04), 0 14px 32px -8px rgb(15 23 42 / 0.12), 0 32px 64px -20px rgb(15 23 42 / 0.16);
   --soft-highlight: inset 0 1px 0 rgb(255 255 255 / 0.9);
-  --soft-inset: inset 0 1px 3px rgb(15 23 42 / 0.07), inset 0 0 0 1px rgb(15 23 42 / 0.04);
+  --soft-inset: inset 0 0 0 1px rgb(15 23 42 / 0.04);
   --soft-accent-shadow: 0 6px 16px -6px rgb(0 113 227 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.22);
   --soft-focus: 0 0 0 4px rgb(0 113 227 / 0.14);
   --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
@@ -33,12 +33,12 @@
 
   --page-bg: #111112;
   --surface-bg: #1c1c1e;
-  --well-bg: #151517;
+  --well-bg: #242427;
   --soft-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4), 0 2px 8px -2px rgb(0 0 0 / 0.4);
   --soft-shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 20px -6px rgb(0 0 0 / 0.5), 0 20px 44px -14px rgb(0 0 0 / 0.55);
   --soft-shadow-lg: 0 2px 4px rgb(0 0 0 / 0.4), 0 16px 36px -8px rgb(0 0 0 / 0.6), 0 36px 72px -20px rgb(0 0 0 / 0.65);
   --soft-highlight: inset 0 1px 0 rgb(255 255 255 / 0.06);
-  --soft-inset: inset 0 1px 3px rgb(0 0 0 / 0.45), inset 0 0 0 1px rgb(255 255 255 / 0.04);
+  --soft-inset: inset 0 0 0 1px rgb(255 255 255 / 0.04);
   --soft-accent-shadow: 0 6px 18px -6px rgb(10 132 255 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.18);
   --soft-focus: 0 0 0 4px rgb(10 132 255 / 0.22);
 }

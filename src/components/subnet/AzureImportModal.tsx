@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import { toolbarButtonClass, toolbarPanelClass } from './toolbarStyles';
 
 export interface AzureImportModalProps {
   isAzureMenuOpen: boolean;
@@ -26,11 +27,8 @@ export default function AzureImportModal({
       <button
         type="button"
         onClick={onToggleMenu}
-        className={`group flex h-8 w-8 items-center justify-center rounded-lg transition ${
-          isAzureMenuOpen
-            ? 'bg-slate-100 text-sky-600 dark:bg-slate-800 dark:text-sky-400'
-            : 'text-slate-400 hover:bg-slate-100 hover:text-sky-600 dark:hover:bg-slate-800 dark:hover:text-sky-400'
-        }`}
+        className={`group ${toolbarButtonClass(isAzureMenuOpen)}`}
+        title="Azure reserved IPs"
         aria-label="Azure Reserved IPs"
         aria-expanded={isAzureMenuOpen}
       >
@@ -66,7 +64,7 @@ export default function AzureImportModal({
       </button>
 
       {isAzureMenuOpen && (
-        <div className="absolute left-1/2 top-[calc(100%+0.5rem)] z-30 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-slate-600 shadow-lg dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+        <div className={toolbarPanelClass}>
           <label className="flex items-center gap-2">
             <input
               type="checkbox"
@@ -74,14 +72,14 @@ export default function AzureImportModal({
               onChange={(event) => onToggleReservations(event.target.checked)}
               className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 dark:border-slate-600 dark:bg-slate-700"
             />
-            <span className="whitespace-nowrap text-[10px] font-semibold tracking-[0.25em] text-slate-600 dark:text-slate-400">
-              Use Azure Reserved IPs
+            <span className="whitespace-nowrap text-sm font-medium text-slate-700 dark:text-slate-200">
+              Use Azure reserved IPs
             </span>
           </label>
           <button
             type="button"
             onClick={onCloseMenu}
-            className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-slate-200 text-slate-400 transition hover:border-slate-300 hover:text-slate-600 focus:outline-none focus:ring-2 focus:ring-slate-200 dark:border-slate-700 dark:text-slate-500 dark:hover:border-slate-600 dark:hover:text-slate-300"
+            className="press inline-flex h-7 w-7 items-center justify-center rounded-full text-slate-500 hover:bg-slate-900/[0.05] hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/[0.07] dark:hover:text-slate-100"
             aria-label="Collapse Azure Reserved IPs toggle"
           >
             ×

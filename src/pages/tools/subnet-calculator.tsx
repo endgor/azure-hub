@@ -391,15 +391,15 @@ export default function SubnetCalculatorPage(): ReactElement {
             className="grid w-full grid-cols-1 gap-4 sm:grid-cols-[240px_160px_minmax(0,1fr)] sm:items-end"
           >
             <label className="flex flex-col gap-2 text-sm text-slate-700 dark:text-slate-200">
-              <span className="text-sm font-medium text-slate-900 dark:text-slate-100">Network Address</span>
+              <span className="pl-3 text-sm font-medium text-slate-900 dark:text-slate-100">Network Address</span>
               <div className="relative">
                 <input
                   value={formFields.network}
                   onChange={handleFieldChange('network')}
-                  className={`h-10 w-full rounded-lg border bg-white text-sm text-slate-900 transition focus:outline-none focus:ring-2 placeholder:text-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-500 ${
+                  className={`h-10 w-full rounded-full border bg-[var(--surface-bg)] text-sm font-medium text-slate-900 shadow-soft-sm transition placeholder:text-slate-400 focus:shadow-[var(--soft-shadow-sm),var(--soft-focus)] focus:outline-none dark:text-slate-100 dark:placeholder-slate-500 ${
                     formError?.field === 'network'
-                      ? 'border-rose-400 pl-4 pr-9 focus:border-rose-500 focus:ring-rose-500/20 dark:border-rose-400'
-                      : 'border-slate-200 px-4 focus:border-blue-500 focus:ring-blue-500/20 dark:border-slate-700 dark:focus:border-blue-400'
+                      ? 'border-rose-400 pl-4 pr-9 focus:border-rose-500 dark:border-rose-400'
+                      : 'border-slate-900/[0.1] px-4 hover:border-slate-900/[0.16] focus:border-[#0071e3]/50 dark:border-white/[0.1] dark:hover:border-white/[0.16] dark:focus:border-[#0A84FF]/60'
                   } ${shaking && formError?.field === 'network' ? 'animate-shake' : ''}`}
                   placeholder="10.0.0.0"
                   autoComplete="off"
@@ -420,11 +420,11 @@ export default function SubnetCalculatorPage(): ReactElement {
             </label>
 
             <label className="flex flex-col gap-2 text-sm text-slate-700 dark:text-slate-200 sm:w-auto">
-              <span className="text-sm font-medium text-slate-900 dark:text-slate-100">Network Size</span>
-              <div className={`flex h-10 items-center gap-1.5 rounded-lg border bg-white px-3 transition dark:bg-slate-800 ${
+              <span className="pl-3 text-sm font-medium text-slate-900 dark:text-slate-100">Network Size</span>
+              <div className={`flex h-10 items-center gap-1.5 rounded-full border bg-[var(--surface-bg)] px-4 shadow-soft-sm transition focus-within:shadow-[var(--soft-shadow-sm),var(--soft-focus)] ${
                 formError?.field === 'prefix'
-                  ? 'border-rose-400 focus-within:border-rose-500 focus-within:ring-2 focus-within:ring-rose-500/20 dark:border-rose-400'
-                  : 'border-slate-200 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/20 dark:border-slate-700'
+                  ? 'border-rose-400 focus-within:border-rose-500 dark:border-rose-400'
+                  : 'border-slate-900/[0.1] hover:border-slate-900/[0.16] focus-within:border-[#0071e3]/50 dark:border-white/[0.1] dark:hover:border-white/[0.16] dark:focus-within:border-[#0A84FF]/60'
               } ${shaking && formError?.field === 'prefix' ? 'animate-shake' : ''}`}>
                 <span className="text-xs font-medium text-slate-400 dark:text-slate-500">/</span>
                 <input

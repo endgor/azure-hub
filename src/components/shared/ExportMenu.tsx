@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react';
 import { useClickOutside } from '@/hooks/useClickOutside';
 import Button from '@/components/shared/Button';
+import { Download } from 'lucide-react';
 
 export interface ExportOption {
   label: string;
@@ -25,11 +26,7 @@ interface ExportMenuProps {
   iconOnly?: boolean;
 }
 
-const DownloadIcon = () => (
-  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-    <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-  </svg>
-);
+const DownloadIcon = () => <Download aria-hidden="true" strokeWidth={2} className="h-4 w-4" />;
 
 export default function ExportMenu({
   options,
@@ -74,10 +71,10 @@ export default function ExportMenu({
             aria-haspopup="true"
             aria-label="Export"
             title={isDisabled ? disabledHint : 'Export'}
-            className={`flex h-8 w-8 items-center justify-center rounded-lg transition disabled:opacity-50 ${
+            className={`press flex h-9 w-9 items-center justify-center rounded-full disabled:opacity-50 ${
               isOpen
-                ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                : 'text-slate-400 hover:bg-slate-100 hover:text-sky-600 dark:hover:bg-slate-800 dark:hover:text-sky-400'
+                ? 'bg-[#0071e3]/[0.1] text-[#0060c8] dark:bg-[#0A84FF]/[0.18] dark:text-[#64b0ff]'
+                : 'text-slate-500 hover:bg-slate-900/[0.05] hover:text-[#0060c8] dark:text-slate-400 dark:hover:bg-white/[0.07] dark:hover:text-[#64b0ff]'
             }`}
           >
             {isExporting ? (
