@@ -22,6 +22,7 @@ export const getStaticProps: GetStaticProps<HomeProps> = async () => {
 };
 
 interface Tool {
+  badge?: string;
   title: string;
   description: string;
   href: string;
@@ -58,6 +59,14 @@ const TOOL_GROUPS: ToolGroup[] = [
         href: '/tools/subnet-calculator/',
         icon: 'subnet',
         accent: 'bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400',
+      },
+      {
+        title: 'Network Simulator',
+        description: 'Design VNets on a canvas and trace packets through routes, NSGs and firewalls.',
+        href: '/tools/network-simulator/',
+        icon: 'networkSim',
+        accent: 'bg-cyan-500/10 text-cyan-600 dark:bg-cyan-500/15 dark:text-cyan-400',
+        badge: 'Soon',
       },
     ],
   },
@@ -217,7 +226,14 @@ function SearchFirstLayout({ lastUpdated }: HomeProps) {
                 {ICONS[tile.icon](false)}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-slate-900 dark:text-slate-100">{tile.title}</span>
+                <span className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  {tile.title}
+                  {tile.badge && (
+                    <span className="rounded-full bg-cyan-500/[0.12] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-cyan-700 dark:text-cyan-300">
+                      {tile.badge}
+                    </span>
+                  )}
+                </span>
                 <span className="block truncate text-xs text-slate-600 dark:text-slate-300">{tile.description}</span>
               </span>
               <span className="text-slate-400 transition-transform duration-300 ease-soft group-hover:translate-x-0.5 group-hover:text-[#0071e3]">

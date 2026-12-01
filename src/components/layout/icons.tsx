@@ -10,6 +10,7 @@ import {
   ScanSearch,
   Server,
   ShieldCheck,
+  Waypoints,
   Sun,
   Tags,
   UserCog,
@@ -23,6 +24,7 @@ export type IconKey =
   | 'privateDns'
   | 'tenant'
   | 'subnet'
+  | 'networkSim'
   | 'vmPricing'
   | 'rbac'
   | 'entraId'
@@ -47,6 +49,7 @@ export const ICONS: Record<IconKey, (active: boolean) => ReactElement> = {
   privateDns: lucide(GlobeLock),
   tenant: lucide(Building2),
   subnet: lucide(Network),
+  networkSim: lucide(Waypoints),
   vmPricing: lucide(Server),
   rbac: lucide(ShieldCheck),
   entraId: lucide(UserCog),

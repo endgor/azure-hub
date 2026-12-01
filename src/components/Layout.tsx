@@ -83,6 +83,12 @@ const NAV_SECTIONS: NavSection[] = [
         label: 'Subnet Calculator',
         href: '/tools/subnet-calculator/',
         icon: 'subnet'
+      },
+      {
+        label: 'Network Simulator',
+        href: '/tools/network-simulator/',
+        icon: 'networkSim',
+        comingSoon: true
       }
     ]
   },

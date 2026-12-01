@@ -211,6 +211,12 @@ function generateSitemap() {
     <priority>0.9</priority>
   </url>
   <url>
+    <loc>${BASE_URL}/tools/network-simulator/</loc>
+    <lastmod>${currentDate}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
     <loc>${BASE_URL}/tools/azure-rbac-calculator/</loc>
     <lastmod>${dataLastUpdated}</lastmod>
     <changefreq>weekly</changefreq>

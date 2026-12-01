@@ -184,7 +184,7 @@ export function Sidebar({
                 </span>
                 <span className={`whitespace-nowrap ${isSidebarCollapsed ? 'md:hidden' : 'block'}`}>{item.label}</span>
                 {item.comingSoon && !isSidebarCollapsed && (
-                  <span className="ml-auto whitespace-nowrap text-xs font-semibold uppercase text-slate-400 dark:text-slate-500">
+                  <span className="ml-auto whitespace-nowrap rounded-full bg-cyan-500/[0.12] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-cyan-700 dark:text-cyan-300">
                     Soon
                   </span>
                 )}

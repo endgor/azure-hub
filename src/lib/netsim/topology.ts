@@ -1,0 +1,295 @@
+import { parseCidr, parseIp, type Cidr } from './ip';
+import type {
+  Design,
+  DesignNode,
+  FirewallRule,
+  NsgRule,
+  PeeringData,
+  ResourceKind,
+  UserRoute,
+} from './types';
+
+/**
+ * Normalised, engine-friendly view of a design. Invalid values (bad CIDRs,
+ * unparseable IPs) are dropped here; validation reports them separately.
+ */
+
+export interface TVnet {
+  id: string;
+  name: string;
+  spaces: Cidr[];
+  subnetIds: string[];
+  peerings: TPeering[];
+  /** Gateways living in this VNet's GatewaySubnet (or anywhere in it). */
+  gatewayIds: string[];
+}
+
+export interface TPeering {
+  edgeId: string;
+  remoteVnetId: string;
+  allowForwardedTraffic: boolean;
+  /** This VNet uses the remote VNet's gateway. */
+  usesRemoteGateway: boolean;
+  /** The remote VNet uses this VNet's gateway. */
+  providesGateway: boolean;
+}
+
+export interface TSubnet {
+  id: string;
+  name: string;
+  vnetId: string;
+  cidr: Cidr | null;
+  privateSubnet: boolean;
+  nsgId?: string;
+  routeTableId?: string;
+  natGatewayId?: string;
+  endpointIds: string[];
+}
+
+export interface TEndpoint {
+  id: string;
+  kind: ResourceKind;
+  name: string;
+  subnetId?: string;
+  vnetId?: string;
+  ip: number | null;
+  publicIp: boolean;
+  nicNsgId?: string;
+  /** Appliance properties. */
+  forwards: boolean;
+  stateful: boolean;
+  firewallRules?: FirewallRule[];
+  /** Private endpoint network policies. */
+  networkPolicies: boolean;
+  /** On-premises only. */
+  prefixes: Cidr[];
+  /** Gateways only: connected on-prem site ids. On-prem only: connected gateway ids. */
+  connections: string[];
+}
+
+export interface TNsg {
+  id: string;
+  name: string;
+  rules: NsgRule[];
+}
+
+export interface TRouteTable {
+  id: string;
+  name: string;
+  routes: UserRoute[];
+  propagateGatewayRoutes: boolean;
+}
+
+export interface Topology {
+  vnets: Map<string, TVnet>;
+  subnets: Map<string, TSubnet>;
+  endpoints: Map<string, TEndpoint>;
+  nsgs: Map<string, TNsg>;
+  routeTables: Map<string, TRouteTable>;
+  natGateways: Map<string, { id: string; name: string }>;
+  nodesById: Map<string, DesignNode>;
+}
+
+const cidrs = (values: string[]): Cidr[] =>
+  values.map((value) => parseCidr(value)).filter((value): value is Cidr => value !== null);
+
+export function buildTopology(design: Design): Topology {
+  const nodesById = new Map(design.nodes.map((node) => [node.id, node]));
+  const topo: Topology = {
+    vnets: new Map(),
+    subnets: new Map(),
+    endpoints: new Map(),
+    nsgs: new Map(),
+    routeTables: new Map(),
+    natGateways: new Map(),
+    nodesById,
+  };
+
+  for (const node of design.nodes) {
+    switch (node.type) {
+      case 'vnet': {
+        const data = node.data as DesignNode<'vnet'>['data'];
+        topo.vnets.set(node.id, {
+          id: node.id,
+          name: data.name,
+          spaces: cidrs(data.addressSpaces),
+          subnetIds: [],
+          peerings: [],
+          gatewayIds: [],
+        });
+        break;
+      }
+      case 'nsg': {
+        const data = node.data as DesignNode<'nsg'>['data'];
+        topo.nsgs.set(node.id, { id: node.id, name: data.name, rules: data.rules });
+        break;
+      }
+      case 'routeTable': {
+        const data = node.data as DesignNode<'routeTable'>['data'];
+        topo.routeTables.set(node.id, {
+          id: node.id,
+          name: data.name,
+          routes: data.routes,
+          propagateGatewayRoutes: data.propagateGatewayRoutes,
+        });
+        break;
+      }
+      case 'natGateway':
+        topo.natGateways.set(node.id, { id: node.id, name: node.data.name });
+        break;
+      default:
+        break;
+    }
+  }
+
+  for (const node of design.nodes) {
+    if (node.type !== 'subnet') continue;
+    const vnet = node.parentId ? topo.vnets.get(node.parentId) : undefined;
+    if (!vnet) continue;
+    const data = node.data as DesignNode<'subnet'>['data'];
+    topo.subnets.set(node.id, {
+      id: node.id,
+      name: data.name,
+      vnetId: vnet.id,
+      cidr: parseCidr(data.cidr),
+      privateSubnet: data.privateSubnet,
+      endpointIds: [],
+    });
+    vnet.subnetIds.push(node.id);
+  }
+
+  for (const node of design.nodes) {
+    const base = {
+      id: node.id,
+      kind: node.type,
+      name: node.data.name,
+      ip: null as number | null,
+      publicIp: false,
+      forwards: false,
+      stateful: false,
+      networkPolicies: true,
+      prefixes: [] as Cidr[],
+      connections: [] as string[],
+    };
+    let endpoint: TEndpoint | null = null;
+    switch (node.type) {
+      case 'vm': {
+        const data = node.data as DesignNode<'vm'>['data'];
+        endpoint = { ...base, ip: parseIp(data.privateIp), publicIp: data.publicIp };
+        break;
+      }
+      case 'firewall': {
+        const data = node.data as DesignNode<'firewall'>['data'];
+        endpoint = {
+          ...base,
+          ip: parseIp(data.privateIp),
+          publicIp: true,
+          forwards: true,
+          stateful: true,
+          firewallRules: data.rules,
+        };
+        break;
+      }
+      case 'nva': {
+        const data = node.data as DesignNode<'nva'>['data'];
+        endpoint = {
+          ...base,
+          ip: parseIp(data.privateIp),
+          publicIp: data.publicIp,
+          forwards: data.ipForwarding,
+          stateful: data.stateful,
+        };
+        break;
+      }
+      case 'vpnGateway':
+      case 'erGateway':
+      case 'bastion': {
+        const data = node.data as DesignNode<'vpnGateway'>['data'];
+        endpoint = { ...base, ip: parseIp(data.privateIp), publicIp: node.type === 'bastion' };
+        break;
+      }
+      case 'privateEndpoint': {
+        const data = node.data as DesignNode<'privateEndpoint'>['data'];
+        endpoint = { ...base, ip: parseIp(data.privateIp), networkPolicies: data.networkPolicies };
+        break;
+      }
+      case 'onPremises': {
+        const data = node.data as DesignNode<'onPremises'>['data'];
+        endpoint = { ...base, ip: parseIp(data.hostIp), prefixes: cidrs(data.addressPrefixes) };
+        break;
+      }
+      case 'internet': {
+        const data = node.data as DesignNode<'internet'>['data'];
+        endpoint = { ...base, ip: parseIp(data.hostIp) };
+        break;
+      }
+      default:
+        break;
+    }
+    if (!endpoint) continue;
+    const subnet = node.parentId ? topo.subnets.get(node.parentId) : undefined;
+    if (subnet) {
+      endpoint.subnetId = subnet.id;
+      endpoint.vnetId = subnet.vnetId;
+      subnet.endpointIds.push(endpoint.id);
+      if (node.type === 'vpnGateway' || node.type === 'erGateway') {
+        topo.vnets.get(subnet.vnetId)?.gatewayIds.push(endpoint.id);
+      }
+    }
+    topo.endpoints.set(endpoint.id, endpoint);
+  }
+
+  for (const edge of design.edges) {
+    if (edge.type === 'peering') {
+      const a = topo.vnets.get(edge.source);
+      const b = topo.vnets.get(edge.target);
+      if (!a || !b || a === b) continue;
+      const data = edge.data as PeeringData;
+      a.peerings.push({
+        edgeId: edge.id,
+        remoteVnetId: b.id,
+        allowForwardedTraffic: data.allowForwardedTraffic,
+        usesRemoteGateway: data.gatewayTransit === 'target',
+        providesGateway: data.gatewayTransit === 'source',
+      });
+      b.peerings.push({
+        edgeId: edge.id,
+        remoteVnetId: a.id,
+        allowForwardedTraffic: data.allowForwardedTraffic,
+        usesRemoteGateway: data.gatewayTransit === 'source',
+        providesGateway: data.gatewayTransit === 'target',
+      });
+    } else if (edge.type === 'vpn' || edge.type === 'expressroute') {
+      if (!(edge.data as { enabled: boolean }).enabled) continue;
+      const gateway = topo.endpoints.get(edge.source);
+      const site = topo.endpoints.get(edge.target);
+      if (!gateway || !site) continue;
+      gateway.connections.push(site.id);
+      site.connections.push(gateway.id);
+    } else if (edge.type === 'association') {
+      const target = edge.target;
+      const subnet = topo.subnets.get(target);
+      if (topo.nsgs.has(edge.source)) {
+        if (subnet) subnet.nsgId = edge.source;
+        const endpoint = topo.endpoints.get(target);
+        if (endpoint) endpoint.nicNsgId = edge.source;
+      } else if (topo.routeTables.has(edge.source) && subnet) {
+        subnet.routeTableId = edge.source;
+      } else if (topo.natGateways.has(edge.source) && subnet) {
+        subnet.natGatewayId = edge.source;
+      }
+    }
+  }
+
+  return topo;
+}
+
+/** Finds the endpoint inside Azure that owns `ip` within the given VNets. */
+export function findEndpointByIp(topo: Topology, ip: number, vnetIds?: Set<string>): TEndpoint | undefined {
+  for (const endpoint of topo.endpoints.values()) {
+    if (endpoint.ip !== ip || !endpoint.vnetId) continue;
+    if (vnetIds && !vnetIds.has(endpoint.vnetId)) continue;
+    return endpoint;
+  }
+  return undefined;
+}
