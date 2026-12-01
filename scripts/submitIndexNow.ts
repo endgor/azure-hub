@@ -29,7 +29,6 @@ const CORE_PAGES = [
   '/tools/service-tags/',
   '/tools/tenant-lookup/',
   '/tools/subnet-calculator/',
-  '/tools/network-simulator/',
   '/tools/azure-rbac-calculator/',
   '/tools/entraid-roles-calculator/',
   '/tools/ip-changes/',
