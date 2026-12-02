@@ -1,11 +1,11 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import Tooltip from '@/components/Tooltip';
 import { estimateNote } from './estimateNote';
 import { formatHourly, formatMonthly, formatNumber, formatPercent, resolvePrice, VM_PRICE_MODES } from '@/lib/vmPricing/pricing';
 import type { VmRow } from '@/hooks/vmPricing/useVmFilters';
 import type { VmCurrency, VmOperatingSystem, VmPriceMode } from '@/types/vmPricing';
 import type { VmPriceDisplay } from './VmPricingControls';
-import { tableBody, tableClass, tableShell } from '@/components/shared/tableStyles';
+import { tableBody, tableClass, tableRowSelected, tableRowStriped, tableShell } from '@/components/shared/tableStyles';
 
 interface VmComparisonPanelProps {
   rows: VmRow[];
@@ -44,6 +44,11 @@ function EstimateMarker({ mode }: { mode: VmPriceMode }) {
   );
 }
 
+/** True when every compared size shows the same value, so the row says nothing about the difference. */
+function isUniform(values: readonly unknown[]): boolean {
+  return values.length > 1 && values.every((value) => value === values[0]);
+}
+
 function BooleanBadge({ value }: { value: boolean }) {
   return value ? (
     <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
@@ -69,6 +74,8 @@ export default function VmComparisonPanel({
   onClear,
   embedded = false
 }: VmComparisonPanelProps) {
+  const [onlyDifferences, setOnlyDifferences] = useState(false);
+
   const formatPrice = (value: number | null): string =>
     display === 'hourly'
       ? formatHourly(value, currency, currencyRate)
@@ -195,6 +202,39 @@ export default function VmComparisonPanel({
     [rows, os]
   );
 
+  // Compare what the reader sees (formatted prices) so rounding noise does not count as a difference.
+  const perVcpuUniform = isUniform(rows.map((row) => formatPrice(row.pricePerVcpu)));
+  const perGbUniform = isUniform(rows.map((row) => formatPrice(row.pricePerGB)));
+  const uniformSpecLabels = new Set(
+    specRows
+      .filter((specRow) =>
+        isUniform(specRow.values.map((value) => (specRow.format ? specRow.format(value) : (value ?? '—'))))
+      )
+      .map((specRow) => specRow.label)
+  );
+  const uniformBooleanLabels = new Set(
+    booleanRows
+      .filter((booleanRow) => isUniform(rows.map((_, index) => booleanRow.get(index))))
+      .map((booleanRow) => booleanRow.label)
+  );
+  const uniformModes = new Set(
+    priceModeRows
+      .filter(({ prices }) => isUniform(prices.map((price) => formatPrice(price?.hourly ?? null))))
+      .map(({ mode }) => mode.value)
+  );
+  const identicalCount =
+    Number(perVcpuUniform) + Number(perGbUniform) + uniformSpecLabels.size + uniformBooleanLabels.size + uniformModes.size;
+
+  const visibleSpecRows = onlyDifferences
+    ? specRows.filter((specRow) => !uniformSpecLabels.has(specRow.label))
+    : specRows;
+  const visibleBooleanRows = onlyDifferences
+    ? booleanRows.filter((booleanRow) => !uniformBooleanLabels.has(booleanRow.label))
+    : booleanRows;
+  const visiblePriceModeRows = onlyDifferences
+    ? priceModeRows.filter(({ mode }) => !uniformModes.has(mode.value))
+    : priceModeRows;
+
   const headerCellClass =
     'px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400';
   const labelCellClass = 'px-3 py-2 text-xs font-medium text-slate-500 dark:text-slate-400';
@@ -228,6 +268,38 @@ export default function VmComparisonPanel({
             </p>
           )}
         </>
+      )}
+
+      {rows.length > 1 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={onlyDifferences}
+            onClick={() => setOnlyDifferences((current) => !current)}
+            className="group inline-flex items-center gap-2 text-xs font-medium text-slate-700 focus:outline-none dark:text-slate-200"
+          >
+            <span
+              className={`relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors group-focus-visible:ring-2 group-focus-visible:ring-sky-500 group-focus-visible:ring-offset-2 dark:group-focus-visible:ring-offset-slate-900 ${
+                onlyDifferences ? 'bg-sky-600 dark:bg-sky-500' : 'bg-slate-300 dark:bg-slate-600'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                  onlyDifferences ? 'translate-x-[18px]' : 'translate-x-0.5'
+                }`}
+              />
+            </span>
+            Show only differences
+          </button>
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            {identicalCount === 0
+              ? 'Every row differs'
+              : onlyDifferences
+                ? `${identicalCount} identical row${identicalCount === 1 ? '' : 's'} hidden`
+                : `${identicalCount} row${identicalCount === 1 ? ' is' : 's are'} the same for all sizes`}
+          </span>
+        </div>
       )}
 
       <div className={tableShell}>
@@ -264,7 +336,7 @@ export default function VmComparisonPanel({
             </tr>
           </thead>
           <tbody className={tableBody}>
-            <tr className="bg-slate-50/60 dark:bg-slate-800/30">
+            <tr className={tableRowStriped}>
               <td className={labelCellClass}>
                 {display === 'hourly' ? 'Price / hour' : `Price / month (${hoursPerMonth}h)`}
               </td>
@@ -293,29 +365,33 @@ export default function VmComparisonPanel({
               })}
             </tr>
 
-            <tr>
-              <td className={labelCellClass}>Per vCPU</td>
-              {rows.map((row) => (
-                <td key={row.spec.sku} className="whitespace-nowrap px-3 py-2 text-slate-600 dark:text-slate-300">
-                  {formatPrice(row.pricePerVcpu)}
-                </td>
-              ))}
-            </tr>
+            {!(onlyDifferences && perVcpuUniform) && (
+              <tr className={tableRowStriped}>
+                <td className={labelCellClass}>Per vCPU</td>
+                {rows.map((row) => (
+                  <td key={row.spec.sku} className="whitespace-nowrap px-3 py-2 text-slate-600 dark:text-slate-300">
+                    {formatPrice(row.pricePerVcpu)}
+                  </td>
+                ))}
+              </tr>
+            )}
 
-            <tr>
-              <td className={labelCellClass}>Per GiB RAM</td>
-              {rows.map((row) => (
-                <td key={row.spec.sku} className="whitespace-nowrap px-3 py-2 text-slate-600 dark:text-slate-300">
-                  {formatPrice(row.pricePerGB)}
-                </td>
-              ))}
-            </tr>
+            {!(onlyDifferences && perGbUniform) && (
+              <tr className={tableRowStriped}>
+                <td className={labelCellClass}>Per GiB RAM</td>
+                {rows.map((row) => (
+                  <td key={row.spec.sku} className="whitespace-nowrap px-3 py-2 text-slate-600 dark:text-slate-300">
+                    {formatPrice(row.pricePerGB)}
+                  </td>
+                ))}
+              </tr>
+            )}
 
-            {specRows.map((specRow) => {
+            {visibleSpecRows.map((specRow) => {
               const winners = bestIndexes.get(specRow.label);
 
               return (
-                <tr key={specRow.label}>
+                <tr key={specRow.label} className={tableRowStriped}>
                   <td className={labelCellClass}>
                     {specRow.label}
                     {specRow.hint && <span className="ml-1 font-normal">({specRow.hint})</span>}
@@ -336,8 +412,8 @@ export default function VmComparisonPanel({
               );
             })}
 
-            {booleanRows.map((booleanRow) => (
-              <tr key={booleanRow.label}>
+            {visibleBooleanRows.map((booleanRow) => (
+              <tr key={booleanRow.label} className={tableRowStriped}>
                 <td className={labelCellClass}>{booleanRow.label}</td>
                 {rows.map((row, index) => (
                   <td key={`${booleanRow.label}-${row.spec.sku}`} className="whitespace-nowrap px-3 py-2 text-xs">
@@ -347,15 +423,20 @@ export default function VmComparisonPanel({
               </tr>
             ))}
 
-            <tr className="bg-slate-50/60 dark:bg-slate-800/30">
-              <td className={`${labelCellClass} font-semibold`} colSpan={rows.length + 1}>
-                All pricing models ({os === 'windows' ? 'Windows' : 'Linux'},{' '}
-                {display === 'hourly' ? 'per hour' : `per ${hoursPerMonth}h month`})
-              </td>
-            </tr>
+            {visiblePriceModeRows.length > 0 && (
+              <tr>
+                <td
+                  className="px-3 pb-2 pt-5 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400"
+                  colSpan={rows.length + 1}
+                >
+                  All pricing models ({os === 'windows' ? 'Windows' : 'Linux'},{' '}
+                  {display === 'hourly' ? 'per hour' : `per ${hoursPerMonth}h month`})
+                </td>
+              </tr>
+            )}
 
-            {priceModeRows.map(({ mode, prices }) => (
-              <tr key={mode.value} className={mode.value === priceMode ? 'bg-sky-50/60 dark:bg-sky-500/10' : undefined}>
+            {visiblePriceModeRows.map(({ mode, prices }) => (
+              <tr key={mode.value} className={mode.value === priceMode ? tableRowSelected : tableRowStriped}>
                 <td className={labelCellClass}>{mode.label}</td>
                 {prices.map((price, index) => (
                   <td

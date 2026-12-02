@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 interface VmCompareTrayProps {
   /** Selected sizes in selection order, already resolved to display names */
   items: { sku: string; size: string }[];
@@ -7,14 +9,54 @@ interface VmCompareTrayProps {
   onOpen: () => void;
 }
 
-export default function VmCompareTray({ items, maxItems, onRemove, onClear, onOpen }: VmCompareTrayProps) {
-  if (items.length === 0) return null;
+/** Matches the duration-300 transition below, so the bar unmounts once it has slid away. */
+const SLIDE_MS = 300;
 
+export default function VmCompareTray({ items: currentItems, maxItems, onRemove, onClear, onOpen }: VmCompareTrayProps) {
+  const hasItems = currentItems.length > 0;
+
+  // Stay mounted while sliding out, showing the last selection instead of an empty bar.
+  const [mounted, setMounted] = useState(hasItems);
+  const [lastItems, setLastItems] = useState(currentItems);
+  if (hasItems && !mounted) setMounted(true);
+  if (hasItems && lastItems !== currentItems) setLastItems(currentItems);
+
+  const [shown, setShown] = useState(false);
+
+  useEffect(() => {
+    if (hasItems) {
+      // Two frames so the browser paints the off-screen position before transitioning in.
+      let inner = 0;
+      const outer = requestAnimationFrame(() => {
+        inner = requestAnimationFrame(() => setShown(true));
+      });
+      return () => {
+        cancelAnimationFrame(outer);
+        cancelAnimationFrame(inner);
+      };
+    }
+
+    const hide = requestAnimationFrame(() => setShown(false));
+    const unmount = window.setTimeout(() => setMounted(false), SLIDE_MS);
+    return () => {
+      cancelAnimationFrame(hide);
+      window.clearTimeout(unmount);
+    };
+  }, [hasItems]);
+
+  if (!mounted) return null;
+
+  const items = hasItems ? currentItems : lastItems;
   const canCompare = items.length >= 2;
 
   return (
-    <div className="sticky bottom-0 z-20 -mx-4 mt-4 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6 dark:border-slate-700 dark:bg-slate-900/95">
-      <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-3 gap-y-2">
+    <div
+      aria-hidden={!hasItems}
+      className={`sticky bottom-3 z-20 mt-4 transition-all duration-300 ease-out motion-reduce:transition-none ${
+        shown ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-[calc(100%+1.5rem)] opacity-0'
+      }`}
+    >
+      <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-sky-200 bg-white/95 px-4 py-3 shadow-[0_8px_30px_rgba(15,23,42,0.12)] ring-1 ring-sky-500/10 backdrop-blur dark:border-sky-500/30 dark:bg-slate-900/95 dark:shadow-[0_8px_30px_rgba(0,0,0,0.5)]">
         <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
           {items.length} of {maxItems} selected
         </span>

@@ -291,6 +291,11 @@ export default function VmPricing({
                   {getPriceModeLabel(priceMode)} · {currency}
                   {isLoadingPrices && <span className="ml-2 italic">updating...</span>}
                 </p>
+                {selectedSkus.length === 0 && (
+                  <p className="order-last w-full text-xs text-slate-500 dark:text-slate-400 sm:order-none sm:ml-auto sm:w-auto">
+                    Tick 2–{MAX_COMPARISON} sizes to compare them side by side.
+                  </p>
+                )}
                 <ExportMenu options={exportOptions} itemCount={filteredRows.length} isExporting={isExporting} />
               </div>
 
