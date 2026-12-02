@@ -29,23 +29,30 @@ interface PermissionListProps {
   maxHeightClass?: string;
 }
 
+/**
+ * Splits a permission into styling parts only - the full string is always rendered,
+ * so what you read is exactly what you'd paste into a role definition.
+ * e.g. Microsoft.Compute/virtualMachines/read → namespace, resource, operation.
+ */
 interface ParsedPermission {
   raw: string;
   namespace: string;
-  segments: string[];
+  resource: string;
+  operation: string;
 }
 
-function parsePermission(permission: string, group: PermissionGroup | null): ParsedPermission {
+function parsePermission(permission: string): ParsedPermission {
   const parts = permission.split('/');
-  const namespace = parts.length > 1 && parts[0].includes('.') ? parts[0] : '';
-  let segments = namespace ? parts.slice(1) : parts;
-
-  const last = segments[segments.length - 1]?.toLowerCase();
-  if (group && segments.length > 1 && last === group) {
-    segments = segments.slice(0, -1);
+  if (parts.length < 2) {
+    return { raw: permission, namespace: '', resource: permission, operation: '' };
   }
-
-  return { raw: permission, namespace, segments: segments.length > 0 ? segments : [permission] };
+  const hasNamespace = parts.length > 2 && parts[0].includes('.');
+  return {
+    raw: permission,
+    namespace: hasNamespace ? parts[0] : '',
+    resource: parts.slice(hasNamespace ? 1 : 0, -1).join('/'),
+    operation: parts[parts.length - 1],
+  };
 }
 
 export default function PermissionList({
@@ -73,11 +80,6 @@ export default function PermissionList({
     [grouping, visible]
   );
 
-  const sharedNamespace = useMemo(() => {
-    const namespaces = new Set(visible.map((p) => parsePermission(p, null).namespace));
-    return namespaces.size === 1 ? [...namespaces][0] : null;
-  }, [visible]);
-
   if (visible.length === 0 && !showEmptyGroups) {
     return <span className="text-sm italic text-slate-500 dark:text-slate-400">{emptyLabel}</span>;
   }
@@ -86,22 +88,14 @@ export default function PermissionList({
 
   return (
     <div className={containerClass}>
-      {sharedNamespace && (
-        <p className="text-xs text-slate-600 dark:text-slate-300">
-          All under <code className="rounded-md bg-slate-900/[0.05] px-1.5 py-0.5 font-mono text-[11px] text-slate-800 dark:bg-white/[0.07] dark:text-slate-200">{sharedNamespace}</code>
-        </p>
-      )}
-
       {!grouped ? (
         <PermissionRows
           permissions={visible}
-          group={null}
           matched={matched}
           collapseAfter={collapseAfter}
           otherSet={otherSet}
           uniqueColor={uniqueColor}
           tone={tone}
-          showNamespace={!sharedNamespace}
         />
       ) : (
         grouped.order.map((group) => {
@@ -117,8 +111,7 @@ export default function PermissionList({
               otherSet={otherSet}
               uniqueColor={uniqueColor}
               tone={tone}
-              showNamespace={!sharedNamespace}
-            />
+                />
           );
         })
       )}
@@ -134,7 +127,6 @@ function PermissionGroupSection({
   otherSet,
   uniqueColor,
   tone,
-  showNamespace,
 }: {
   group: PermissionGroup;
   items: string[];
@@ -143,7 +135,6 @@ function PermissionGroupSection({
   otherSet: Set<string> | null;
   uniqueColor: 'sky' | 'violet';
   tone: PermissionTone;
-  showNamespace: boolean;
 }) {
   const { label, dot } = PERMISSION_GROUP_META[group];
 
@@ -157,13 +148,11 @@ function PermissionGroupSection({
       {items.length > 0 && (
         <PermissionRows
           permissions={items}
-          group={group}
           matched={matched}
           collapseAfter={collapseAfter}
           otherSet={otherSet}
           uniqueColor={uniqueColor}
           tone={tone}
-          showNamespace={showNamespace}
         />
       )}
     </section>
@@ -173,22 +162,18 @@ function PermissionGroupSection({
 /** Matched permissions are sorted to the front so they stay visible above the "Show N more" fold. */
 function PermissionRows({
   permissions,
-  group,
   matched,
   collapseAfter,
   otherSet,
   uniqueColor,
   tone,
-  showNamespace,
 }: {
   permissions: string[];
-  group: PermissionGroup | null;
   matched: Set<string> | null;
   collapseAfter: number;
   otherSet: Set<string> | null;
   uniqueColor: 'sky' | 'violet';
   tone: PermissionTone;
-  showNamespace: boolean;
 }) {
   const [showAll, setShowAll] = useState(false);
 
@@ -209,12 +194,11 @@ function PermissionRows({
         {shown.map((permission, idx) => (
           <PermissionRow
             key={`${permission}-${idx}`}
-            parsed={parsePermission(permission, group)}
+            parsed={parsePermission(permission)}
             isShared={otherSet ? otherSet.has(permission) : null}
             isMatched={matched ? matched.has(permission) : false}
             uniqueColor={uniqueColor}
             tone={tone}
-            showNamespace={showNamespace}
           />
         ))}
       </ul>
@@ -241,14 +225,12 @@ function PermissionRow({
   isMatched,
   uniqueColor,
   tone,
-  showNamespace,
 }: {
   parsed: ParsedPermission;
   isShared: boolean | null;
   isMatched: boolean;
   uniqueColor: 'sky' | 'violet';
   tone: PermissionTone;
-  showNamespace: boolean;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -288,17 +270,13 @@ function PermissionRow({
       title={parsed.raw}
     >
       <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${dotColor}`} aria-hidden="true" />
-      <span className={`min-w-0 text-sm [overflow-wrap:anywhere] ${textColor}`}>
-        {showNamespace && parsed.namespace && (
-          <span className="mr-1 text-slate-600 dark:text-slate-300">{parsed.namespace} ›</span>
+      <code className={`min-w-0 font-mono text-[13px] leading-5 [overflow-wrap:anywhere] ${textColor}`}>
+        {parsed.namespace && (
+          <span className="text-slate-500 dark:text-slate-400">{parsed.namespace}/</span>
         )}
-        {parsed.segments.map((segment, i) => (
-          <span key={i}>
-            {i > 0 && <span className="mx-1 text-slate-500 dark:text-slate-400">›</span>}
-            <span className={i === parsed.segments.length - 1 ? 'font-semibold' : ''}>{segment}</span>
-          </span>
-        ))}
-      </span>
+        <span className="font-semibold">{parsed.resource}</span>
+        {parsed.operation && <span>/{parsed.operation}</span>}
+      </code>
       {isMatched && (
         <span className="flex-shrink-0 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white dark:bg-emerald-500">
           Match
