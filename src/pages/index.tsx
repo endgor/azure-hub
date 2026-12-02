@@ -213,7 +213,7 @@ function SearchFirstLayout({ lastUpdated }: HomeProps) {
 
       <div className="space-y-4">
         <h2 className="text-center text-sm font-semibold text-slate-600 dark:text-slate-300">Or open a tool</h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {ALL_TILES.map((tile) => (
             <Link
               key={tile.href}

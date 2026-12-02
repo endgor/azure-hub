@@ -183,7 +183,7 @@ export default function IpLookupPage() {
           variant="full-width"
         />
 
-        <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="space-y-6">
             {isLoading && (
               <div className="surface flex flex-col items-center gap-4 p-8">
