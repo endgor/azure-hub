@@ -772,6 +772,7 @@ export function generateBicep(design: Design): BicepResult {
       ['Branch-to-branch is a Virtual WAN setting: on if any hub in the design has it on.']
     );
     const hubSites = edgesOf('hubSite');
+    const emittedSites = new Set<string>();
     for (const hub of hubs) {
       const hubSym = sym(hub);
       const location = hub.data.region || raw('location');
@@ -838,17 +839,21 @@ export function generateBicep(design: Design): BicepResult {
         });
         for (const edge of vpnSites) {
           const site = nodes.get(edge.target)! as DesignNode<'onPremises'>;
-          const ipParam = newParam(`${site.data.name} public ip`, (name) => `param ${name} string`, `Public IP of the VPN device at ${site.data.name}.`);
-          const siteSym = symbol(`vpnsite:${hub.id}:${site.id}`, `site ${site.data.name}`);
-          resource(siteSym, `Microsoft.Network/vpnSites@${NET}`, {
-            name: `site-${site.data.name}`,
-            location,
-            properties: {
-              virtualWan: ref(wan),
-              addressSpace: { addressPrefixes: site.data.addressPrefixes },
-              vpnSiteLinks: [{ name: 'link1', properties: { ipAddress: raw(ipParam), linkProperties: { linkSpeedInMbps: 100 } } }],
-            },
-          });
+          // A VPN site belongs to the Virtual WAN, not to a hub: a branch connected to several hubs is one site with one connection per hub.
+          const siteSym = symbol(`vpnsite:${site.id}`, `site ${site.data.name}`);
+          if (!emittedSites.has(site.id)) {
+            emittedSites.add(site.id);
+            const ipParam = newParam(`${site.data.name} public ip`, (name) => `param ${name} string`, `Public IP of the VPN device at ${site.data.name}.`);
+            resource(siteSym, `Microsoft.Network/vpnSites@${NET}`, {
+              name: `site-${site.data.name}`,
+              location,
+              properties: {
+                virtualWan: ref(wan),
+                addressSpace: { addressPrefixes: site.data.addressPrefixes },
+                vpnSiteLinks: [{ name: 'link1', properties: { ipAddress: raw(ipParam), linkProperties: { linkSpeedInMbps: 100 } } }],
+              },
+            });
+          }
           resource(symbol(`vpnconn:${edge.id}`, `${hub.data.name} vpn ${site.data.name}`), `Microsoft.Network/vpnGateways/vpnConnections@${NET}`, {
             parent: raw(vpnGw),
             name: `conn-${site.data.name}`,
