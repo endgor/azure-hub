@@ -4,11 +4,13 @@ import {
   EdgeLabelRenderer,
   getStraightPath,
   useInternalNode,
+  useStore,
   type EdgeProps,
   type InternalNode,
 } from '@xyflow/react';
 import type { ConnectionData, PeeringData } from '@/lib/netsim/types';
-import { useSim } from './context';
+import { useSimActions, useSimSelect } from './context';
+import { DETAIL_ZOOM } from './nodes';
 import type { FlowEdge } from './flow';
 import { cx } from './ui';
 
@@ -48,9 +50,11 @@ const STYLE = {
 export const FloatingEdge = memo(function FloatingEdge({ id, source, target, type, data, selected }: EdgeProps<FlowEdge>) {
   const sourceNode = useInternalNode(source);
   const targetNode = useInternalNode(target);
-  const { hoveredEdgeId, setHoveredEdge, removeEdge } = useSim();
+  const hovered = useSimSelect((s) => s.hoveredEdgeId === id);
+  const zoomedOut = useStore((s) => s.transform[2] < DETAIL_ZOOM);
+  const { setHoveredEdge, removeEdge } = useSimActions();
   if (!sourceNode || !targetNode) return null;
-  const showControls = selected || hoveredEdgeId === id;
+  const showControls = selected || hovered;
   const removeLabel =
     type === 'association' || type === 'zoneGroup' ? 'Detach' : type === 'backend' ? 'Remove from backend pool' : 'Remove connection';
   const removeButton = (
@@ -101,7 +105,7 @@ export const FloatingEdge = memo(function FloatingEdge({ id, source, target, typ
   return (
     <>
       <BaseEdge id={id} path={path} style={style} interactionWidth={18} />
-      {label && (
+      {label && (!zoomedOut || showControls) && (
         <EdgeLabelRenderer>
           <div
             {...hoverProps}

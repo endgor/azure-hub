@@ -103,9 +103,18 @@ export interface BicepResult {
 
 export function generateBicep(design: Design): BicepResult {
   const nodes = new Map(design.nodes.map((node) => [node.id, node]));
-  const byType = <K extends ResourceKind>(kind: K) => design.nodes.filter((node): node is DesignNode<K> => node.type === kind);
-  const edgesOf = <K extends DesignEdge['type']>(kind: K) =>
-    design.edges.filter((edge): edge is DesignEdge<K> => edge.type === kind && nodes.has(edge.source) && nodes.has(edge.target));
+  // Indexes built once, so generation stays linear in the size of the design.
+  const push = <K, V>(map: Map<K, V[]>, key: K, value: V) => {
+    const list = map.get(key);
+    if (list) list.push(value);
+    else map.set(key, [value]);
+  };
+  const nodesByType = new Map<ResourceKind, DesignNode[]>();
+  for (const node of design.nodes) push(nodesByType, node.type, node);
+  const edgesByType = new Map<string, DesignEdge[]>();
+  for (const edge of design.edges) if (nodes.has(edge.source) && nodes.has(edge.target)) push(edgesByType, edge.type, edge);
+  const byType = <K extends ResourceKind>(kind: K) => (nodesByType.get(kind) ?? []) as DesignNode<K>[];
+  const edgesOf = <K extends DesignEdge['type']>(kind: K) => (edgesByType.get(kind) ?? []) as DesignEdge<K>[];
 
   const used = new Set(BICEP_KEYWORDS);
   const symbols = new Map<string, string>();
@@ -159,21 +168,35 @@ export function generateBicep(design: Design): BicepResult {
   const locationOf = (node: DesignNode): Value => locationOfVnet(vnetOf(node));
 
   const associations = edgesOf('association');
-  const attachedTo = (id: string) => associations.filter((edge) => edge.source === id).map((edge) => nodes.get(edge.target)!);
-  const attachmentOf = (targetId: string, kind: ResourceKind) =>
-    associations.map((edge) => (edge.target === targetId ? nodes.get(edge.source) : undefined)).find((node) => node?.type === kind);
+  const attachedTargets = new Map<string, DesignNode[]>();
+  const attachedSources = new Map<string, DesignNode[]>();
+  for (const edge of associations) {
+    push(attachedTargets, edge.source, nodes.get(edge.target)!);
+    push(attachedSources, edge.target, nodes.get(edge.source)!);
+  }
+  const attachedTo = (id: string) => attachedTargets.get(id) ?? [];
+  const attachmentOf = (targetId: string, kind: ResourceKind) => (attachedSources.get(targetId) ?? []).find((node) => node.type === kind);
   /** Attachables take the region of what they attach to. */
   const locationOfAttachable = (id: string): Value => {
     const target = attachedTo(id)[0];
     return target ? locationOf(target) : raw('location');
   };
 
-  const subnetsOfVnet = (vnetId: string) => design.nodes.filter((node): node is DesignNode<'subnet'> => node.type === 'subnet' && node.parentId === vnetId);
+  const subnetsByVnet = new Map<string, DesignNode<'subnet'>[]>();
+  const subnetIndex = new Map<string, number>();
+  for (const subnet of byType('subnet')) {
+    if (!subnet.parentId) continue;
+    const list = subnetsByVnet.get(subnet.parentId) ?? [];
+    subnetIndex.set(subnet.id, list.length);
+    list.push(subnet);
+    subnetsByVnet.set(subnet.parentId, list);
+  }
+  const subnetsOfVnet = (vnetId: string) => subnetsByVnet.get(vnetId) ?? [];
   const subnetRef = (subnet: DesignNode<'subnet'> | undefined): Value => {
     if (!subnet?.parentId) return undefined;
     const vnet = nodes.get(subnet.parentId);
     if (!vnet) return undefined;
-    const index = subnetsOfVnet(vnet.id).findIndex((s) => s.id === subnet.id);
+    const index = subnetIndex.get(subnet.id)!;
     return { id: raw(`${sym(vnet)}.properties.subnets[${index}].id`) };
   };
 
@@ -259,6 +282,7 @@ export function generateBicep(design: Design): BicepResult {
       location: locationOfVnet(vnet),
       properties: {
         addressSpace: { addressPrefixes: vnet.data.addressSpaces },
+        dhcpOptions: vnet.data.dnsServers?.length ? { dnsServers: vnet.data.dnsServers } : undefined,
         subnets: subnetsOfVnet(vnet.id).map((subnet) => {
           const nsg = attachmentOf(subnet.id, 'nsg');
           const routeTable = attachmentOf(subnet.id, 'routeTable');
