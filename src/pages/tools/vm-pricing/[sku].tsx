@@ -381,7 +381,7 @@ export default function VmSkuDetail({
                 <div>
                   <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">Pricing models compared</h2>
                   <p className="text-sm text-slate-600 dark:text-slate-300">
-                    Every model in {modelTableRegion.displayName}, per {display === 'hourly' ? 'hour' : 'month'}
+                    Every pricing option for this size in {modelTableRegion.displayName}, per {display === 'hourly' ? 'hour' : 'month'}
                   </p>
                 </div>
                 <PricingModelChart prices={modelTableRegion.prices} selectedMode={priceMode} formatPrice={formatPrice} />
