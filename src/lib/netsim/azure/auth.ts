@@ -14,7 +14,12 @@ export const AZURE_IMPORT_CLIENT_ID = process.env.NEXT_PUBLIC_NETSIM_ENTRA_CLIEN
 
 export const isAzureImportConfigured = () => AZURE_IMPORT_CLIENT_ID.length > 0;
 
-export const redirectUri = () => `${window.location.origin}/auth/redirect/`;
+/**
+ * A static page that runs only the MSAL redirect bridge (public/auth/redirect/).
+ * Cloudflare serves the directory URL; `next dev` only serves the file itself.
+ */
+export const redirectUri = () =>
+  `${window.location.origin}/auth/redirect/${process.env.NODE_ENV === 'development' ? 'index.html' : ''}`;
 
 let client: Promise<IPublicClientApplication> | null = null;
 
