@@ -60,6 +60,20 @@ function subnetLabel(subnet: LeafSubnet) {
  * Main table component for displaying subnet allocations.
  * Renders the complete subnet tree with split/join controls.
  */
+const COMMENT_COLUMN_WIDTH = 250;
+/** Type, address, netmask, range, usable IPs, hosts and comment columns. */
+const FIXED_COLUMNS_WIDTH = 70 + 180 + 120 + 170 + 170 + 80 + COMMENT_COLUMN_WIDTH;
+const MIN_JOIN_COLUMN_WIDTH = 26;
+
+function LockIcon(): ReactElement {
+  return (
+    <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  );
+}
+
 export default function SubnetTable({
   renderRows,
   tree,
@@ -85,6 +99,8 @@ export default function SubnetTable({
   const maxDepth = renderRows.reduce((maximum, row) => Math.max(maximum, row.depth), 0);
   const joinColumnCount = Math.max(maxDepth + 1, 1);
   const renderedJoinCells = new Set<string>();
+  // Below this width the vertical /prefix labels get clipped, so deep plans scroll sideways instead.
+  const tableMinWidth = FIXED_COLUMNS_WIDTH + joinColumnCount * MIN_JOIN_COLUMN_WIDTH;
 
   return (
     <div className="mt-4 overflow-x-auto">
@@ -92,7 +108,7 @@ export default function SubnetTable({
         className={`w-full border-collapse text-sm text-slate-700 dark:text-slate-300 transition ${
           resetPulse ? 'animate-[pulse_0.6s_ease-in-out_1]' : ''
         }`}
-        style={{ tableLayout: 'fixed' }}
+        style={{ tableLayout: 'fixed', minWidth: `${tableMinWidth}px` }}
       >
         <colgroup>
           <col style={{ width: '70px' }} />
@@ -101,7 +117,7 @@ export default function SubnetTable({
           <col style={{ width: '170px' }} />
           <col style={{ width: '170px' }} />
           <col style={{ width: '80px' }} />
-          <col style={{ width: '140px' }} />
+          <col style={{ width: `${COMMENT_COLUMN_WIDTH}px` }} />
           {Array.from({ length: joinColumnCount }, (_, i) => (
             <col key={i} />
           ))}
@@ -199,7 +215,10 @@ export default function SubnetTable({
                   className={`border border-slate-200 ${lockedBg} px-1 py-2 text-center text-[9px] font-semibold uppercase tracking-wider ${lockedText} overflow-hidden dark:border-slate-700`}
                   title={lockedTitle}
                 >
-                  <span style={{ writingMode: 'vertical-rl', textOrientation: 'mixed' }}>Locked</span>
+                  <span className="flex justify-center">
+                    <LockIcon />
+                    <span className="sr-only">Locked</span>
+                  </span>
                 </td>
               );
               for (let f = 0; f < lockedFillerCount; f++) {
@@ -509,9 +528,9 @@ export default function SubnetTable({
                       </div>
                     </form>
                   ) : (
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-start gap-2">
                       <span
-                        className={`max-w-[220px] truncate ${
+                        className={`line-clamp-3 min-w-0 flex-1 break-words pt-1 ${
                           comment
                             ? 'text-slate-600 dark:text-slate-300'
                             : 'text-slate-400 dark:text-slate-500 italic'
@@ -523,7 +542,7 @@ export default function SubnetTable({
                       <button
                         type="button"
                         onClick={() => onOpenCommentEditor(row.id)}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-200 text-slate-500 transition hover:border-sky-300 hover:text-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-200 dark:border-slate-700 dark:text-slate-400 dark:hover:border-sky-600 dark:hover:text-sky-400"
+                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-200 text-slate-500 transition hover:border-sky-300 hover:text-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-200 dark:border-slate-700 dark:text-slate-400 dark:hover:border-sky-600 dark:hover:text-sky-400"
                         aria-label={comment ? 'Edit comment' : 'Add comment'}
                       >
                         <svg
