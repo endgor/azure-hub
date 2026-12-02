@@ -3,6 +3,7 @@ import type { GetStaticProps } from 'next';
 import Layout from '@/components/Layout';
 import SearchInput from '@/components/shared/SearchInput';
 import ErrorBox from '@/components/shared/ErrorBox';
+import { copyToClipboard } from '@/lib/clipboard';
 
 export const getStaticProps: GetStaticProps = async () => {
   return { props: {} };
@@ -111,11 +112,11 @@ export default function TenantLookupPage() {
 
   const handleCopy = useCallback(async (label: string, value: string) => {
     try {
-      await navigator.clipboard.writeText(value);
+      await copyToClipboard(value);
       setCopiedField(label);
       window.setTimeout(() => setCopiedField(null), 1500);
     } catch {
-      // Clipboard API unavailable; silently ignore.
+      // Both the Clipboard API and the execCommand fallback failed
     }
   }, []);
 

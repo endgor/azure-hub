@@ -7,6 +7,7 @@ import { cellChip, cellChipAccent, cellMuted, tableBody, tableCell, tableClass, 
 import { prepareDataForExport, exportToCSV, exportToExcel, exportToMarkdown, generateFilename } from '@/lib/exportUtils';
 import { CLOUD_LABELS } from '@/lib/cloudConstants';
 import ExportMenu, { type ExportOption } from '@/components/shared/ExportMenu';
+import { copyToClipboard } from '@/lib/clipboard';
 
 // d3-geo + topojson are only needed once a result carries a known region,
 // so keep them out of the ip-lookup entry bundle.
@@ -67,7 +68,11 @@ export default function IpLookupResults({ results, query }: IpLookupResultsProps
       `${r.serviceTagId}\t${r.ipAddressPrefix}\t${r.region || '-'}\t${r.systemService || '-'}\t${r.networkFeatures || '-'}\t${(r.cloud && CLOUD_LABELS[r.cloud]) || r.cloud || '-'}`
     );
     const header = 'Service Tag\tIP Range\tRegion\tSystem Service\tNetwork Features\tCloud';
-    await navigator.clipboard.writeText([header, ...lines].join('\n'));
+    try {
+      await copyToClipboard([header, ...lines].join('\n'));
+    } catch {
+      return;
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }, [results]);

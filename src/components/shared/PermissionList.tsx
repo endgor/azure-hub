@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { copyToClipboard } from '@/lib/clipboard';
 import {
   PERMISSION_GROUP_META,
   PERMISSION_GROUP_ORDER,
@@ -269,11 +270,11 @@ function PermissionRow({
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(parsed.raw);
+      await copyToClipboard(parsed.raw);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1200);
     } catch {
-      // Clipboard API unavailable
+      // Both the Clipboard API and the execCommand fallback failed
     }
   };
 
