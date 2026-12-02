@@ -24,6 +24,15 @@ function checkBicep(code: string) {
   const all = [...code.matchAll(/^(?:resource|param) ([A-Za-z_][A-Za-z0-9_]*)/gm)].map((m) => m[1]);
   for (const name of new Set(all)) if (all.filter((n) => n === name).length > 1) errors.push(`duplicate symbol ${name}`);
 
+  // Two top-level resources of the same type with the same name collide in the resource group.
+  const topLevel = [...code.matchAll(/^resource [A-Za-z0-9_]+ '([^@']+)@[^']*' = \{\n  name: '((?:[^'\\]|\\.)*)'\n(?!  parent)/gm)];
+  const seen = new Set<string>();
+  for (const [, type, name] of topLevel) {
+    const key = `${type}/${name}`;
+    if (seen.has(key)) errors.push(`duplicate Azure resource ${key}`);
+    seen.add(key);
+  }
+
   // Balanced brackets outside strings and comments.
   const stripped = code.replace(/\/\/.*$/gm, '').replace(/'(?:[^'\\]|\\.)*'/g, "''");
   let depth = 0;
@@ -60,6 +69,18 @@ describe('Bicep export', () => {
     expect(types('virtual-wan')).toContain("'Microsoft.Network/virtualHubs/hubVirtualNetworkConnections@");
     expect(types('app-gateway')).toContain("'Microsoft.Network/applicationGateways@");
     expect(types('public-lb')).toContain("'Microsoft.Network/loadBalancers@");
+  });
+
+  it('shares one VPN site between hubs when a branch connects to both', () => {
+    const design = getExample('virtual-wan')!.build();
+    const site = design.edges.find((edge) => edge.type === 'hubSite')!;
+    design.edges.push({ ...site, id: 'branch-to-neu', source: 'hub-neu' });
+    const { code } = generateBicep(design);
+    expect(checkBicep(code)).toEqual([]);
+    expect(code.match(/'Microsoft\.Network\/vpnSites@/g)).toHaveLength(1);
+    const connections = [...code.matchAll(/remoteVpnSite: \{\n\s*id: ([A-Za-z0-9_]+)\.id/g)].map((m) => m[1]);
+    expect(connections).toHaveLength(2);
+    expect(new Set(connections).size).toBe(1);
   });
 
   it('escapes names safely', () => {
