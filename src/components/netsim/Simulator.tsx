@@ -34,6 +34,7 @@ import { cidrContainsIp, cidrsOverlap, parseCidr, parseIp } from '@/lib/netsim/i
 import { deleteSaved, isDesign, listSaved, loadDraft, saveDraft, upsertSaved, type SavedDesign } from '@/lib/netsim/storage';
 import { buildTopology } from '@/lib/netsim/topology';
 import { generateBicep } from '@/lib/netsim/bicep';
+import type { ImportResult } from '@/lib/netsim/azure/mapper';
 import { decodeShareFragment, encodeShareFragment, hasShareFragment } from '@/lib/netsim/share';
 import { copyToClipboard } from '@/lib/clipboard';
 import { knownNames } from '@/lib/netsim/dns';
@@ -45,6 +46,7 @@ import { validateDesign, type Severity } from '@/lib/netsim/validate';
 import { SimContext, type Attachment, type SimContextValue, type TraceMark } from './context';
 import { EDGE_TYPES } from './edges';
 import { CONTAINER_KINDS, semanticKey, toDesign, toFlowEdges, toFlowNodes, type FlowEdge, type FlowNode } from './flow';
+import { AzureImportModal } from './AzureImport';
 import { InspectPanel } from './InspectPanel';
 import { NODE_TYPES } from './nodes';
 import { DRAG_MIME, Palette } from './Palette';
@@ -54,6 +56,7 @@ import {
   ArrowLeftIcon,
   BookIcon,
   Button,
+  CloudIcon,
   CodeIcon,
   CopyIcon,
   cx,
@@ -343,7 +346,12 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [modal, setModal] = useState<
-    null | { type: 'designs' } | { type: 'replace'; action: () => void; title: string } | { type: 'bicep'; code: string; notes: string[] }
+    | null
+    | { type: 'designs' }
+    | { type: 'replace'; action: () => void; title: string }
+    | { type: 'bicep'; code: string; notes: string[] }
+    | { type: 'azure' }
+    | { type: 'importReport'; result: ImportResult }
   >(null);
   const [savedList, setSavedList] = useState<SavedDesign[]>([]);
   const [autosaved, setAutosaved] = useState<'idle' | 'saved' | 'unavailable'>('idle');
@@ -1342,6 +1350,14 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
                   >
                     <UploadIcon /> Import JSON
                   </MenuItem>
+                  <MenuItem
+                    onClick={() => {
+                      close();
+                      setModal({ type: 'azure' });
+                    }}
+                  >
+                    <CloudIcon /> Import from Azure
+                  </MenuItem>
                   <div className="my-1 h-px bg-slate-100" />
                   <MenuItem
                     disabled={nodes.length === 0}
@@ -1676,6 +1692,47 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
             <p className="text-[14px] leading-relaxed text-slate-500">
               “{name}” has changes that are not in My designs. The draft in this browser will be replaced.
             </p>
+          </Modal>
+        )}
+        {modal?.type === 'azure' && (
+          <AzureImportModal
+            onClose={() => setModal(null)}
+            onImport={(result) => {
+              setModal(null);
+              guarded('Replace the canvas with the imported networks?', () => {
+                loadDesign(result.design);
+                window.history.replaceState(null, '', window.location.pathname);
+                setModal({ type: 'importReport', result });
+              });
+            }}
+          />
+        )}
+        {modal?.type === 'importReport' && (
+          <Modal
+            title="Imported from Azure"
+            onClose={() => setModal(null)}
+            width="max-w-xl"
+            footer={
+              <Button variant="primary" onClick={() => setModal(null)}>
+                Done
+              </Button>
+            }
+          >
+            <p className="text-[14px] leading-relaxed text-slate-500">
+              {modal.result.counts.vnets} virtual network{modal.result.counts.vnets === 1 ? '' : 's'} and {modal.result.counts.resources} resource
+              {modal.result.counts.resources === 1 ? '' : 's'}. The layout is automatic, so drag things where you want them. Save the design to keep it in My
+              designs.
+            </p>
+            {modal.result.notes.length > 0 && (
+              <>
+                <p className="mb-2 mt-4 text-[13px] font-semibold text-slate-700">What the simulator left out or approximated</p>
+                <ul className="max-h-[40vh] list-disc space-y-1 overflow-auto rounded-2xl bg-amber-50 px-4 py-3 pl-8 text-[13px] text-amber-800">
+                  {modal.result.notes.map((note) => (
+                    <li key={note}>{note}</li>
+                  ))}
+                </ul>
+              </>
+            )}
           </Modal>
         )}
         {modal?.type === 'bicep' && (
