@@ -38,6 +38,8 @@ const GAP = 14;
 const MARGIN = 16;
 const POPOVER_MAX_WIDTH = 360;
 const MOBILE_BREAKPOINT = 640;
+/** Inset of the full-width tour card on phones. */
+const MOBILE_EDGE = 12;
 /** Lazy-loaded panels (Suspense) may need a moment before their target exists. */
 const TARGET_WAIT_MS = 1500;
 
@@ -64,10 +66,10 @@ function sameBox(a: Box | null, b: Box | null) {
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
 
-function scrollTargetIntoView(el: HTMLElement) {
+function scrollTargetIntoView(el: HTMLElement, instant = false) {
   const isMobile = window.innerWidth < MOBILE_BREAKPOINT;
   const isTall = el.getBoundingClientRect().height > window.innerHeight * 0.55;
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduceMotion = instant || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Keep clear of the sticky mobile header and of the bottom-sheet card on phones.
   const previousMargin = el.style.scrollMarginTop;
   el.style.scrollMarginTop = isMobile ? '88px' : '24px';
@@ -104,6 +106,18 @@ export default function PageTour({ tour, open, onClose }: PageTourProps) {
       setIndex(0);
       returnFocusRef.current = document.activeElement as HTMLElement | null;
     }
+  }, [open]);
+
+  // Phone pages are short: a target near the end can't scroll up under the header, leaving no room for
+  // the card beneath it. Add temporary scroll room at the bottom while the tour is open.
+  useEffect(() => {
+    if (!open || window.innerWidth >= MOBILE_BREAKPOINT) return;
+    const body = document.body;
+    const previous = body.style.paddingBottom;
+    body.style.paddingBottom = '100vh';
+    return () => {
+      body.style.paddingBottom = previous;
+    };
   }, [open]);
 
   // Resolve (and scroll to) the current step's target.
@@ -150,6 +164,25 @@ export default function PageTour({ tour, open, onClose }: PageTourProps) {
       window.clearTimeout(timer);
     };
   }, [open, index, tour.id]);
+
+  // A step's `before()` can swap in lazy content: the target first holds a short fallback (which can clamp
+  // the page's scroll position), then grows. Re-scroll while it settles so it doesn't end up off-screen.
+  useEffect(() => {
+    if (!open || !target) return;
+    let lastHeight = target.getBoundingClientRect().height;
+    const observer = new ResizeObserver(() => {
+      const height = target.getBoundingClientRect().height;
+      if (Math.abs(height - lastHeight) < 1) return;
+      lastHeight = height;
+      scrollTargetIntoView(target, true);
+    });
+    observer.observe(target);
+    const stop = window.setTimeout(() => observer.disconnect(), TARGET_WAIT_MS);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(stop);
+    };
+  }, [open, target]);
 
   // Follow the target while it scrolls, resizes or shifts.
   useEffect(() => {
@@ -252,7 +285,15 @@ export default function PageTour({ tour, open, onClose }: PageTourProps) {
   const cardWidth = Math.min(POPOVER_MAX_WIDTH, vw - MARGIN * 2);
   let cardStyle: CSSProperties;
   if (isMobile) {
-    cardStyle = { left: 12, right: 12, bottom: 12 };
+    // Full-width sheet, pinned to whichever edge keeps the target visible. Targets near the end of
+    // the page can't scroll up to the top, so they need the card above them instead.
+    const h = popoverHeight;
+    const roomBelow = hole ? vh - (hole.top + hole.height) - GAP - MOBILE_EDGE : Infinity;
+    const roomAbove = hole ? hole.top - GAP - MOBILE_EDGE : 0;
+    const pinTop = hole !== null && roomBelow < h && (roomAbove >= h || hole.top > vh / 2);
+    cardStyle = pinTop
+      ? { left: MOBILE_EDGE, right: MOBILE_EDGE, top: MOBILE_EDGE }
+      : { left: MOBILE_EDGE, right: MOBILE_EDGE, bottom: MOBILE_EDGE };
   } else if (!hole) {
     cardStyle = { width: cardWidth, left: (vw - cardWidth) / 2, top: Math.max(MARGIN, (vh - popoverHeight) / 2) };
   } else {
