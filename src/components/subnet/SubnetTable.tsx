@@ -322,6 +322,7 @@ export default function SubnetTable({
                     <td
                       key={segmentKey}
                       rowSpan={1}
+                      data-tour={canSplit ? 'subnet-split' : undefined}
                       className={`border border-slate-200 dark:border-slate-700 p-0 h-0 ${canSplit ? 'bg-emerald-500' : 'bg-rose-100'}`}
                     >
                       {splitContent}
@@ -434,6 +435,7 @@ export default function SubnetTable({
                     }}
                     className={toggleClasses}
                     title={toggleTitle}
+                    data-tour={toggleLocked ? undefined : 'subnet-type'}
                   >
                     {isSingleSubnet ? (
                       <span className="flex flex-col items-center gap-0.5 leading-none">

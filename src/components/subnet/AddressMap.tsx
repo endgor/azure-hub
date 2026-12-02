@@ -94,7 +94,7 @@ export default function AddressMap({
   }, []);
 
   return (
-    <div className="mt-4 space-y-2">
+    <div data-tour="subnet-address-map" className="mt-4 space-y-2">
       <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
         <span className="font-medium">Address Space</span>
         <span>

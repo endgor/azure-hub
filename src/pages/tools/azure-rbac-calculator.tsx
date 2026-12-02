@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, FormEvent, useRef, useMemo, lazy, Suspense } from 'react';
 import type { GetStaticProps } from 'next';
 import Layout from '@/components/Layout';
+import { azureRbacTour } from '@/components/tour/tours';
 import siteData from '@/generated/site-data.json';
 import type { GeneratedSiteData } from '@/types/generatedSiteData';
 
@@ -53,6 +54,7 @@ export default function AzureRbacCalculatorPage({ roleCount, namespaceCount }: R
     initialMode: 'simple',
     supportedModes: ['simple', 'advanced', 'roleExplorer', 'roleCreator'],
   });
+  const tour = useMemo(() => azureRbacTour(setInputMode), [setInputMode]);
 
   // Advanced search management
   const {
@@ -386,6 +388,7 @@ export default function AzureRbacCalculatorPage({ roleCount, namespaceCount }: R
 
   return (
     <Layout
+      tour={tour}
       title={azureRbacConfig.metadata.title}
       description={azureRbacConfig.metadata.description}
       keywords={azureRbacConfig.metadata.keywords}
@@ -425,101 +428,103 @@ export default function AzureRbacCalculatorPage({ roleCount, namespaceCount }: R
         />
 
         {/* Role Creator Mode */}
-        {inputMode === 'roleCreator' ? (
-          <Suspense fallback={
-            <div className="flex items-center justify-center rounded-xl bg-white p-12 dark:bg-slate-900">
-              <LoadingSpinner size="md" label="Loading Role Creator..." />
-            </div>
-          }>
-            <RoleCreator
-              availableRoles={availableRoles}
-              onSearchActions={searchOperations}
-            />
-          </Suspense>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {/* Simple Mode */}
-            {isSimpleMode && (
-              <Suspense fallback={<div className="animate-pulse h-64 rounded-xl bg-slate-200 dark:bg-slate-800" />}>
-                <SimpleMode
-                  config={azureRbacConfig}
-                  serviceSearch={serviceSearch}
-                  onServiceSearchChange={handleServiceSearchChange}
-                  selectedService={selectedService}
-                  showServiceDropdown={showServiceDropdown}
-                  onServiceDropdownVisibilityChange={setShowServiceDropdown}
-                  isLoadingServices={isLoadingServices}
-                  filteredServices={filteredServices}
-                  serviceDropdownRef={serviceDropdownRef}
-                  onSelectService={handleSelectServiceWrapper}
-                  actionSearch={actionSearch}
-                  onActionSearchChange={setActionSearch}
-                  isLoadingActions={isLoadingActions}
-                  availableActions={availableActions}
-                  filteredActions={filteredActions}
-                  selectedActions={selectedActions}
-                  selectedActionChips={selectedActionChips}
-                  onAddAction={handleAddActionSimple}
-                  onRemoveAction={handleRemoveAction}
-                />
-              </Suspense>
-            )}
-
-            {/* Advanced Mode */}
-            {inputMode === 'advanced' && (
-              <AdvancedMode
-                config={azureRbacConfig}
-                actionsInput={actionsInput}
-                onActionsInputChange={handleAdvancedSearch}
-                searchResults={searchResults}
-                advancedSearchDropdownRef={advancedSearchDropdownRef}
-                textareaRef={advancedTextareaRef}
-                onAddAction={handleAddActionAdvanced}
-              />
-            )}
-
-            {/* Role Explorer Mode */}
-            {isRoleExplorerMode && (
-              <Suspense fallback={<div className="animate-pulse h-64 rounded-xl bg-slate-200 dark:bg-slate-800" />}>
-                <RoleExplorerMode
-                  config={azureRbacConfig}
-                  roleSearchQuery={roleSearchQuery}
-                  onRoleSearchChange={handleRoleSearch}
-                  roleSearchResults={roleSearchResults}
-                  roleSearchDropdownRef={roleSearchDropdownRef}
-                  onAddRole={handleAddRole as (role: GenericRole) => void}
-                  selectedRoleChips={selectedRoleChips}
-                  onRemoveRole={handleRemoveRole}
-                  isLoading={isLoading}
-                  onGenerate={handleGenerateRolePermissions}
-                  onClear={handleClear}
-                />
-              </Suspense>
-            )}
-
-            {/* Submit Buttons (Simple & Advanced modes only) */}
-            {!isRoleExplorerMode && (
-              <div className="flex gap-3">
-                <Button
-                  type="submit"
-                  disabled={isLoading || (isSimpleMode ? selectedActions.length === 0 : !actionsInput.trim())}
-                  isLoading={isLoading}
-                >
-                  {isLoading ? 'Calculating...' : 'Find Roles'}
-                </Button>
-                <Button
-                  type="button"
-                  variant="subtle"
-                  icon={<ResetIcon />}
-                disabled={!hasSomethingToClear}
-                  onClick={handleClear}
-                >
-                  Clear
-                </Button>
+        <div data-tour="rbac-workspace">
+          {inputMode === 'roleCreator' ? (
+            <Suspense fallback={
+              <div className="flex items-center justify-center rounded-xl bg-white p-12 dark:bg-slate-900">
+                <LoadingSpinner size="md" label="Loading Role Creator..." />
               </div>
-            )}
-          </form>
-        )}
+            }>
+              <RoleCreator
+                availableRoles={availableRoles}
+                onSearchActions={searchOperations}
+              />
+            </Suspense>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {/* Simple Mode */}
+              {isSimpleMode && (
+                <Suspense fallback={<div className="animate-pulse h-64 rounded-xl bg-slate-200 dark:bg-slate-800" />}>
+                  <SimpleMode
+                    config={azureRbacConfig}
+                    serviceSearch={serviceSearch}
+                    onServiceSearchChange={handleServiceSearchChange}
+                    selectedService={selectedService}
+                    showServiceDropdown={showServiceDropdown}
+                    onServiceDropdownVisibilityChange={setShowServiceDropdown}
+                    isLoadingServices={isLoadingServices}
+                    filteredServices={filteredServices}
+                    serviceDropdownRef={serviceDropdownRef}
+                    onSelectService={handleSelectServiceWrapper}
+                    actionSearch={actionSearch}
+                    onActionSearchChange={setActionSearch}
+                    isLoadingActions={isLoadingActions}
+                    availableActions={availableActions}
+                    filteredActions={filteredActions}
+                    selectedActions={selectedActions}
+                    selectedActionChips={selectedActionChips}
+                    onAddAction={handleAddActionSimple}
+                    onRemoveAction={handleRemoveAction}
+                  />
+                </Suspense>
+              )}
+
+              {/* Advanced Mode */}
+              {inputMode === 'advanced' && (
+                <AdvancedMode
+                  config={azureRbacConfig}
+                  actionsInput={actionsInput}
+                  onActionsInputChange={handleAdvancedSearch}
+                  searchResults={searchResults}
+                  advancedSearchDropdownRef={advancedSearchDropdownRef}
+                  textareaRef={advancedTextareaRef}
+                  onAddAction={handleAddActionAdvanced}
+                />
+              )}
+
+              {/* Role Explorer Mode */}
+              {isRoleExplorerMode && (
+                <Suspense fallback={<div className="animate-pulse h-64 rounded-xl bg-slate-200 dark:bg-slate-800" />}>
+                  <RoleExplorerMode
+                    config={azureRbacConfig}
+                    roleSearchQuery={roleSearchQuery}
+                    onRoleSearchChange={handleRoleSearch}
+                    roleSearchResults={roleSearchResults}
+                    roleSearchDropdownRef={roleSearchDropdownRef}
+                    onAddRole={handleAddRole as (role: GenericRole) => void}
+                    selectedRoleChips={selectedRoleChips}
+                    onRemoveRole={handleRemoveRole}
+                    isLoading={isLoading}
+                    onGenerate={handleGenerateRolePermissions}
+                    onClear={handleClear}
+                  />
+                </Suspense>
+              )}
+
+              {/* Submit Buttons (Simple & Advanced modes only) */}
+              {!isRoleExplorerMode && (
+                <div className="flex gap-3">
+                  <Button
+                    type="submit"
+                    disabled={isLoading || (isSimpleMode ? selectedActions.length === 0 : !actionsInput.trim())}
+                    isLoading={isLoading}
+                  >
+                    {isLoading ? 'Calculating...' : 'Find Roles'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="subtle"
+                    icon={<ResetIcon />}
+                  disabled={!hasSomethingToClear}
+                    onClick={handleClear}
+                  >
+                    Clear
+                  </Button>
+                </div>
+              )}
+            </form>
+          )}
+        </div>
 
         {/* Loading State */}
         {isLoading && !isRoleCreatorMode && (

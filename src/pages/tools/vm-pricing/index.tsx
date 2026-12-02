@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { GetStaticProps } from 'next';
 import Layout from '@/components/Layout';
+import { vmPricingTour } from '@/components/tour/tours';
 import ErrorBox from '@/components/shared/ErrorBox';
 import LoadingSpinner from '@/components/shared/LoadingSpinner';
 import LastUpdated from '@/components/shared/LastUpdated';
@@ -186,6 +187,7 @@ export default function VmPricing({
 
   return (
     <Layout
+      tour={vmPricingTour}
       title="Azure VM Pricing Comparison - Up to Date Retail Prices"
       description="Look up and compare Azure virtual machine prices by region, vCPU, and memory. Pay-as-you-go, spot, reserved instance and savings plan rates in 40+ currencies, straight from the Azure Retail Prices API."
       keywords={[

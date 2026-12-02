@@ -22,7 +22,7 @@ interface ModeTabsProps {
 export default function ModeTabs({ activeMode, onModeChange, tabs }: ModeTabsProps) {
   return (
     <>
-      <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800/70 md:hidden" aria-label="Tabs">
+      <div data-tour="rbac-modes" className="grid grid-cols-2 gap-1 rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800/70 md:hidden" aria-label="Tabs">
         {tabs.map((tab) => (
           <button
             key={tab.value}
@@ -39,7 +39,7 @@ export default function ModeTabs({ activeMode, onModeChange, tabs }: ModeTabsPro
           </button>
         ))}
       </div>
-      <div className="hidden border-b border-slate-200 dark:border-slate-700 md:block">
+      <div data-tour="rbac-modes" className="hidden border-b border-slate-200 dark:border-slate-700 md:block">
         <nav className="-mb-px flex gap-6" aria-label="Tabs">
           {tabs.map((tab) => (
             <button

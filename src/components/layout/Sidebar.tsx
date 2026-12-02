@@ -141,7 +141,7 @@ export function Sidebar({
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-4" onScroll={hideTooltip}>
+        <nav data-tour="sidebar-nav" className="flex-1 space-y-1 overflow-y-auto px-3 pb-4" onScroll={hideTooltip}>
           {navSections.flatMap((section) => section.items).map((item) => {
             const active = matchRoute(item.href);
             const disabled = item.disabled;

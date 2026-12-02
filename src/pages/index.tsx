@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import type { GetStaticProps } from 'next';
 import Layout from '@/components/Layout';
+import { homeTour } from '@/components/tour/tours';
 import LastUpdated from '@/components/shared/LastUpdated';
 import SearchInput from '@/components/shared/SearchInput';
 import { ICONS, type IconKey } from '@/components/layout/icons';
@@ -250,6 +251,7 @@ function SearchFirstLayout({ lastUpdated }: HomeProps) {
 export default function Home({ lastUpdated }: HomeProps) {
   return (
     <Layout
+      tour={homeTour}
       title="Azure Hub - Free Browser Tools for Azure Admins"
       description="A dozen free Azure tools that run in the browser: nothing to install, no sign-in, no account. Pick a tool and get to work."
     >

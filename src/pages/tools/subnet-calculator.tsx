@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent, ReactElement } from 'react';
 import type { GetStaticProps } from 'next';
 import Layout from '@/components/Layout';
+import { subnetCalculatorTour } from '@/components/tour/tours';
 
 export const getStaticProps: GetStaticProps = async () => {
   return { props: {} };
@@ -373,6 +374,7 @@ export default function SubnetCalculatorPage(): ReactElement {
 
   return (
     <Layout
+      tour={subnetCalculatorTour}
       title="Azure Subnet Calculator - Plan & Split CIDR Networks"
       description="Plan Azure address spaces, model subnet splits, and export allocation charts with the Azure Hub subnet calculator."
       keywords={[
@@ -412,7 +414,7 @@ export default function SubnetCalculatorPage(): ReactElement {
         </div>
 
         {/* Network Input Form */}
-        <div className="rounded-xl bg-white p-6 dark:bg-slate-900">
+        <div data-tour="subnet-network" className="rounded-xl bg-white p-6 dark:bg-slate-900">
           <form
             onSubmit={handleApplyNetwork}
             className="grid w-full grid-cols-1 gap-4 sm:grid-cols-[240px_160px_minmax(0,1fr)] sm:items-end"
@@ -483,7 +485,7 @@ export default function SubnetCalculatorPage(): ReactElement {
               <Button type="button" variant="subtle" size="md" icon={<ResetIcon />} disabled={!hasChangesToReset} onClick={handleReset}>
                 Reset
               </Button>
-              <Button type="button" variant="subtle" size="md" icon={<TemplateIcon />} onClick={() => setIsTemplateDialogOpen(true)}>
+              <Button type="button" variant="subtle" size="md" icon={<TemplateIcon />} onClick={() => setIsTemplateDialogOpen(true)} data-tour="subnet-template">
                 Start from template
               </Button>
             </div>

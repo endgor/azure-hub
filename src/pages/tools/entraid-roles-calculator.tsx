@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, FormEvent, useRef, useMemo, lazy, Suspense } from 'react';
 import type { GetStaticProps } from 'next';
 import Layout from '@/components/Layout';
+import { entraIdTour } from '@/components/tour/tours';
 import siteData from '@/generated/site-data.json';
 import type { GeneratedSiteData } from '@/types/generatedSiteData';
 
@@ -57,6 +58,7 @@ export default function EntraIdRolesCalculatorPage({ roleCount }: EntraIdPagePro
     initialMode: 'simple',
     supportedModes: ['simple', 'advanced', 'roleExplorer'],
   });
+  const tour = useMemo(() => entraIdTour(setInputMode), [setInputMode]);
 
   // Advanced search management
   const {
@@ -375,6 +377,7 @@ export default function EntraIdRolesCalculatorPage({ roleCount }: EntraIdPagePro
 
   return (
     <Layout
+      tour={tour}
       title={entraIdConfig.metadata.title}
       description={entraIdConfig.metadata.description}
       keywords={entraIdConfig.metadata.keywords}
@@ -420,7 +423,7 @@ export default function EntraIdRolesCalculatorPage({ roleCount }: EntraIdPagePro
           ]}
         />
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form data-tour="rbac-workspace" onSubmit={handleSubmit} className="space-y-4">
           {/* Simple Mode */}
           {isSimpleMode && (
             <Suspense fallback={<div className="animate-pulse h-64 rounded-xl bg-slate-200 dark:bg-slate-800" />}>
