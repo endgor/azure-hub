@@ -2,8 +2,8 @@
  * Design model for the Azure network simulator.
  *
  * The design is the single source of truth: the canvas renders it, the engine
- * reads it, and it is what gets persisted (local storage today; share links and
- * Bicep export later). Keep it plain JSON.
+ * reads it, and it is what gets persisted (local storage, share links) and
+ * exported (JSON, Bicep). Keep it plain JSON.
  */
 
 export const DESIGN_VERSION = 1;

@@ -33,6 +33,9 @@ import { EXAMPLES, getExample, type SuggestedTrace } from '@/lib/netsim/examples
 import { cidrContainsIp, cidrsOverlap, parseCidr, parseIp } from '@/lib/netsim/ip';
 import { deleteSaved, isDesign, listSaved, loadDraft, saveDraft, upsertSaved, type SavedDesign } from '@/lib/netsim/storage';
 import { buildTopology } from '@/lib/netsim/topology';
+import { generateBicep } from '@/lib/netsim/bicep';
+import { decodeShareFragment, encodeShareFragment, hasShareFragment } from '@/lib/netsim/share';
+import { copyToClipboard } from '@/lib/clipboard';
 import { knownNames } from '@/lib/netsim/dns';
 import { linkTargets } from '@/lib/netsim/links';
 import { traceFlow, type TraceRequest } from '@/lib/netsim/trace';
@@ -52,6 +55,7 @@ import {
   BookIcon,
   Button,
   CodeIcon,
+  CopyIcon,
   cx,
   DotsIcon,
   DownloadIcon,
@@ -68,7 +72,6 @@ import {
   RedoIcon,
   SaveIcon,
   ShareIcon,
-  SoonBadge,
   TrashIcon,
   UndoIcon,
   UploadIcon,
@@ -339,7 +342,9 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
   const [suggestions, setSuggestions] = useState<SuggestedTrace[]>([]);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const [modal, setModal] = useState<null | { type: 'designs' } | { type: 'replace'; action: () => void; title: string }>(null);
+  const [modal, setModal] = useState<
+    null | { type: 'designs' } | { type: 'replace'; action: () => void; title: string } | { type: 'bicep'; code: string; notes: string[] }
+  >(null);
   const [savedList, setSavedList] = useState<SavedDesign[]>([]);
   const [autosaved, setAutosaved] = useState<'idle' | 'saved' | 'unavailable'>('idle');
   const [lastSavedJson, setLastSavedJson] = useState('');
@@ -440,12 +445,30 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
     [rf]
   );
 
+  const initialLoad = useRef(false);
   useEffect(() => {
+    // Effects run twice in Strict Mode; load the initial design once.
+    if (initialLoad.current) return;
+    initialLoad.current = true;
     const params = new URLSearchParams(window.location.search);
     const exampleId = teaser ? TEASER_EXAMPLE_ID : params.get('example');
     const example = exampleId ? getExample(exampleId) : undefined;
     if (example) {
       loadDesign(example.build(), { suggestions: example.traces });
+    } else if (!teaser && hasShareFragment(window.location.hash)) {
+      // Drop the fragment so a refresh reopens the draft rather than the original link.
+      const hash = window.location.hash;
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      void decodeShareFragment(hash).then((shared) => {
+        if (shared) {
+          loadDesign(shared);
+          toast(`Opened “${shared.name}” from a share link. Save it to keep it in My designs.`, 'success');
+        } else {
+          toast('That share link is damaged or from a newer version.', 'error');
+        }
+        setLoaded(true);
+      });
+      return;
     } else {
       const draft = loadDraft();
       if (draft) {
@@ -455,7 +478,7 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
       }
     }
     setLoaded(true);
-  }, [loadDesign, teaser]);
+  }, [loadDesign, teaser, toast]);
 
   /* ---------------- autosave draft ---------------- */
   useEffect(() => {
@@ -1131,11 +1154,35 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
   };
 
   const exportJson = () => {
-    const blob = new Blob([JSON.stringify(toDesign(name, nodes, edges), null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
+    downloadText(JSON.stringify(toDesign(name, nodes, edges), null, 2), `${fileSlug()}.azurehub-network.json`, 'application/json');
+  };
+
+  const copyShareLink = async () => {
+    const fragment = await encodeShareFragment(toDesign(name, nodes, edges));
+    const url = `${window.location.origin}${window.location.pathname}#${fragment}`;
+    try {
+      await copyToClipboard(url);
+      toast(
+        url.length > 8000 ? 'Share link copied. It is long, so some chat apps may cut it off: Export JSON is safer.' : 'Share link copied. The design is in the link itself, nothing is uploaded.',
+        'success'
+      );
+    } catch {
+      toast('Could not copy the link.', 'error');
+    }
+  };
+
+  const fileSlug = () => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'network';
+
+  const openBicep = () => {
+    const { code, notes } = generateBicep(toDesign(name, nodes, edges));
+    setModal({ type: 'bicep', code, notes });
+  };
+
+  const downloadText = (text: string, filename: string, type: string) => {
+    const url = URL.createObjectURL(new Blob([text], { type }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'network'}.azurehub-network.json`;
+    a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -1296,10 +1343,22 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
                     <UploadIcon /> Import JSON
                   </MenuItem>
                   <div className="my-1 h-px bg-slate-100" />
-                  <MenuItem disabled hint={<SoonBadge />}>
+                  <MenuItem
+                    disabled={nodes.length === 0}
+                    onClick={() => {
+                      close();
+                      void copyShareLink();
+                    }}
+                  >
                     <ShareIcon /> Copy share link
                   </MenuItem>
-                  <MenuItem disabled hint={<SoonBadge />}>
+                  <MenuItem
+                    disabled={nodes.length === 0}
+                    onClick={() => {
+                      close();
+                      openBicep();
+                    }}
+                  >
                     <CodeIcon /> Export Bicep
                   </MenuItem>
                   <div className="my-1 h-px bg-slate-100" />
@@ -1617,6 +1676,46 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
             <p className="text-[14px] leading-relaxed text-slate-500">
               “{name}” has changes that are not in My designs. The draft in this browser will be replaced.
             </p>
+          </Modal>
+        )}
+        {modal?.type === 'bicep' && (
+          <Modal
+            title="Export Bicep"
+            onClose={() => setModal(null)}
+            width="max-w-3xl"
+            footer={
+              <>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    void copyToClipboard(modal.code).then(
+                      () => toast('Bicep copied.', 'success'),
+                      () => toast('Could not copy the Bicep.', 'error')
+                    );
+                  }}
+                >
+                  <CopyIcon /> Copy
+                </Button>
+                <Button variant="primary" onClick={() => downloadText(modal.code, `${fileSlug()}.bicep`, 'text/plain')}>
+                  <DownloadIcon /> Download main.bicep
+                </Button>
+              </>
+            }
+          >
+            <p className="mb-3 text-[13px] leading-relaxed text-slate-400">
+              A starting point for a resource group deployment. Azure picks some values itself (firewall and gateway IPs), and VMs and NVAs
+              deploy as plain Ubuntu VMs. Comments in the file mark what to check.
+            </p>
+            {modal.notes.length > 0 && (
+              <ul className="mb-3 list-disc space-y-1 rounded-2xl bg-amber-50 px-4 py-3 pl-8 text-[13px] text-amber-800">
+                {modal.notes.map((note) => (
+                  <li key={note}>{note}</li>
+                ))}
+              </ul>
+            )}
+            <pre className="max-h-[55vh] overflow-auto rounded-2xl bg-slate-900 p-4 font-mono text-[12px] leading-relaxed text-slate-100">
+              {modal.code}
+            </pre>
           </Modal>
         )}
         {modal?.type === 'designs' && (
