@@ -330,6 +330,9 @@ export const ExpandIcon = () => (
 export const ShareIcon = () => (
   <svg viewBox="0 0 24 24" className="h-4 w-4" {...stroke}><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1" /></svg>
 );
+export const CloudIcon = () => (
+  <svg viewBox="0 0 24 24" className="h-4 w-4" {...stroke}><path d="M7 18.5h10.5a4 4 0 00.6-7.95A6 6 0 006.4 9.6 4.5 4.5 0 007 18.5z" /></svg>
+);
 export const CopyIcon = () => (
   <svg viewBox="0 0 24 24" className="h-4 w-4" {...stroke}><rect x="9" y="9" width="11" height="11" rx="2.5" /><path d="M15 9V6.5A2.5 2.5 0 0012.5 4h-6A2.5 2.5 0 004 6.5v6A2.5 2.5 0 006.5 15H9" /></svg>
 );
