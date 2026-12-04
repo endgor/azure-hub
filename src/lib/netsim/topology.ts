@@ -28,6 +28,8 @@ export interface TVnet {
   /** Virtual WAN hub this VNet is connected to. */
   hubId?: string;
   dnsLinks: { zoneId: string; autoRegistration: boolean }[];
+  /** Custom DNS servers; empty means Azure-provided DNS. Invalid entries are dropped. */
+  dnsServers: number[];
 }
 
 export interface TRouteServer {
@@ -177,6 +179,7 @@ export function buildTopology(design: Design): Topology {
           peerings: [],
           gatewayIds: [],
           dnsLinks: [],
+          dnsServers: (data.dnsServers ?? []).map((ip) => parseIp(ip.trim())).filter((ip): ip is number => ip !== null),
         });
         break;
       }

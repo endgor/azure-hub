@@ -2,7 +2,7 @@ import { CATALOG } from './catalog';
 import { cidrContainsCidr, cidrContainsIp, cidrsOverlap, formatIp, hasHostBits, isReservedAzureIp, parseCidr, parseIp } from './ip';
 import { isValidPeerAsn, RESERVED_ASNS } from './routes';
 import { portMatches } from './rules';
-import type { Topology } from './topology';
+import type { TEndpoint, Topology } from './topology';
 import type { Design, DesignNode } from './types';
 
 const RFC1918_RANGES = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'].map((text) => parseCidr(text)!);
@@ -23,6 +23,21 @@ export function validateDesign(design: Design, topo: Topology): Issue[] {
   const issues: Issue[] = [];
   const add = (severity: Severity, nodeId: string | undefined, title: string, detail?: string) =>
     issues.push({ id: `${issues.length}`, severity, nodeId, title, detail });
+
+  // Lookups built once, so checks stay linear in the size of the design.
+  const endpointByIp = new Map<number, TEndpoint>();
+  const nsgsInUse = new Set<string>();
+  const routeTablesInUse = new Set<string>();
+  const nvas: TEndpoint[] = [];
+  for (const endpoint of topo.endpoints.values()) {
+    if (endpoint.ip !== null && endpoint.vnetId && !endpointByIp.has(endpoint.ip)) endpointByIp.set(endpoint.ip, endpoint);
+    if (endpoint.nicNsgId) nsgsInUse.add(endpoint.nicNsgId);
+    if (endpoint.kind === 'nva' && endpoint.bgpPrefixes.length > 0) nvas.push(endpoint);
+  }
+  for (const subnet of topo.subnets.values()) {
+    if (subnet.nsgId) nsgsInUse.add(subnet.nsgId);
+    if (subnet.routeTableId) routeTablesInUse.add(subnet.routeTableId);
+  }
 
   for (const node of design.nodes) {
     if (node.type === 'vnet') {
@@ -124,7 +139,6 @@ export function validateDesign(design: Design, topo: Topology): Issue[] {
   }
 
   for (const routeTable of topo.routeTables.values()) {
-    const attached = [...topo.subnets.values()].filter((s) => s.routeTableId === routeTable.id);
     for (const route of routeTable.routes) {
       if (!parseCidr(route.prefix)) {
         add('error', routeTable.id, `${routeTable.name}/${route.name}: "${route.prefix}" is not a valid prefix`);
@@ -136,7 +150,7 @@ export function validateDesign(design: Design, topo: Topology): Issue[] {
         add('error', routeTable.id, `${routeTable.name}/${route.name} needs a next hop IP`);
         continue;
       }
-      const owner = [...topo.endpoints.values()].find((e) => e.ip === ip && e.vnetId);
+      const owner = endpointByIp.get(ip);
       if (!owner) {
         add('error', routeTable.id, `${routeTable.name}/${route.name} points at ${formatIp(ip)}, which nothing owns`, 'This is a black hole: matching traffic is dropped.');
       } else if (owner.kind !== 'firewall' && owner.kind !== 'nva') {
@@ -145,12 +159,11 @@ export function validateDesign(design: Design, topo: Topology): Issue[] {
         add('warning', owner.id, `${owner.name} is a next hop but IP forwarding is off`);
       }
     }
-    if (attached.length === 0) add('info', routeTable.id, `${routeTable.name} is not attached to any subnet`);
+    if (!routeTablesInUse.has(routeTable.id)) add('info', routeTable.id, `${routeTable.name} is not attached to any subnet`);
   }
 
   for (const nsg of topo.nsgs.values()) {
-    const used = [...topo.subnets.values()].some((s) => s.nsgId === nsg.id) || [...topo.endpoints.values()].some((e) => e.nicNsgId === nsg.id);
-    if (!used) add('info', nsg.id, `${nsg.name} is not attached to anything`);
+    if (!nsgsInUse.has(nsg.id)) add('info', nsg.id, `${nsg.name} is not attached to anything`);
     const priorities = new Map<string, number>();
     for (const rule of nsg.rules) {
       const key = `${rule.direction}-${rule.priority}`;
@@ -208,6 +221,17 @@ export function validateDesign(design: Design, topo: Topology): Issue[] {
         if (zone.zoneName.startsWith('privatelink.') && zone.zoneName !== expected) {
           add('warning', zone.id, `${pe.name} expects the zone ${expected}`, `It is in a zone group with ${zone.zoneName}.`);
         }
+      }
+    }
+  }
+  for (const node of design.nodes) {
+    if (node.type !== 'vnet') continue;
+    const servers = (node as DesignNode<'vnet'>).data.dnsServers ?? [];
+    for (const server of servers) {
+      const ip = parseIp(server.trim());
+      if (ip === null) add('error', node.id, `${node.data.name}: DNS server "${server}" is not a valid IP`);
+      else if (!endpointByIp.has(ip) && ![...topo.endpoints.values()].some((e) => e.kind === 'onPremises' && e.prefixes.some((p) => cidrContainsIp(p, ip)))) {
+        add('warning', node.id, `${node.data.name}'s DNS server ${formatIp(ip)} doesn't exist`, 'Nothing on the canvas owns that IP, so lookups from this VNet time out.');
       }
     }
   }
@@ -292,10 +316,9 @@ export function validateDesign(design: Design, topo: Topology): Issue[] {
         }
       }
     }
-    const viaNva = [...topo.endpoints.values()].some(
-      (nva) => nva.kind === 'nva' && endpoint.ip !== null && nva.bgpPrefixes.some((p) => p.prefix > 0 && cidrContainsIp(p, endpoint.ip as number))
-    );
-    if (endpoint.kind === 'onPremises' && endpoint.connections.length === 0 && endpoint.hubIds.length === 0 && !viaNva) {
+    const viaNva = () =>
+      endpoint.ip !== null && nvas.some((nva) => nva.bgpPrefixes.some((p) => p.prefix > 0 && cidrContainsIp(p, endpoint.ip as number)));
+    if (endpoint.kind === 'onPremises' && endpoint.connections.length === 0 && endpoint.hubIds.length === 0 && !viaNva()) {
       add('info', endpoint.id, `${endpoint.name} is not connected`, 'Connect it to a VPN or ExpressRoute gateway.');
     }
   }

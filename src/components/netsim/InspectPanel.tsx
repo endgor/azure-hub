@@ -736,6 +736,9 @@ export function InspectPanel({ node, edge, nodes, edges, ...actions }: Props) {
               ))}
             </select>
           </Field>
+          <Field label="DNS servers" hint="Empty uses Azure-provided DNS. Point it at a DNS Private Resolver inbound endpoint, a firewall DNS proxy or DNS VMs in the hub.">
+            <ListEditor values={d.dnsServers ?? []} onChange={(dnsServers) => set({ dnsServers: dnsServers.length ? dnsServers : undefined })} placeholder="10.0.1.4" addLabel="DNS server" />
+          </Field>
           <Field label="Private DNS zones">
             <AttachmentList nodeId={node.id} nodes={nodes} edges={edges} actions={actions} kind="dnsLink" empty="No linked zones. Names resolve through Azure-provided DNS only." />
           </Field>

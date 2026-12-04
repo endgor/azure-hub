@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { buildTopology } from '../topology';
 import { traceFlow } from '../trace';
 import { validateDesign } from '../validate';
+import type { AzResource } from './arm';
 import { emptyExtras, INVENTORY_QUERY } from './inventory';
 import { importFixture, phase1, PE, POLICY, resources, RS, VHUB, VNETS, ZONE } from './fixture';
-import { listVnets, planExtras } from './mapper';
+import { COLLAPSE_ABOVE, listVnets, mapInventory, planExtras } from './mapper';
 
 const nodeNamed = (design: ReturnType<typeof importFixture>['design'], name: string) => {
   const node = design.nodes.find((n) => n.data.name === name);
@@ -128,5 +129,40 @@ describe('Azure import', () => {
       expect(subnet.position.x + subnet.width!).toBeLessThanOrEqual(vnet.width!);
       expect(subnet.position.y + subnet.height!).toBeLessThanOrEqual(vnet.height!);
     }
+  });
+
+  it('resolves through custom DNS servers', () => {
+    const { design } = importFixture();
+    const spoke = design.nodes.find((n) => n.data.name === 'vnet-spoke')!;
+    const vm = design.nodes.find((n) => n.data.name === 'vm-app')!.id;
+    const resolve = (servers?: string[]) => {
+      (spoke.data as { dnsServers?: string[] }).dnsServers = servers;
+      return traceFlow(buildTopology(design), { sourceId: vm, destinationId: '', destinationName: 'stshop.blob.core.windows.net', protocol: 'TCP', port: 443 });
+    };
+    // Azure-provided DNS: the zone is linked to the hub only, so the spoke gets the public IP.
+    expect(resolve().headline).toContain("resolves to the service's public IP");
+    // The hub firewall as DNS proxy resolves from the hub, where the zone is linked.
+    const viaFirewall = resolve(['10.0.1.4']);
+    expect(viaFirewall.verdict).toBe('allowed');
+    expect(viaFirewall.forward?.hops.map((h) => h.title)).toContain('afw-hub forwards to Azure DNS (168.63.129.16) from vnet-hub');
+    expect(resolve(['192.168.1.53']).headline).toContain('on-premises DNS server');
+    expect(resolve(['10.9.9.9']).headline).toContain("doesn't exist");
+  });
+
+  it('reads custom DNS servers from the VNet', () => {
+    const withDns = resources.map((r) =>
+      r.name === 'vnet-spoke' ? { ...r, properties: { ...r.properties, dhcpOptions: { dnsServers: ['10.0.1.4'] } } } : r
+    );
+    const { design } = mapInventory({ resources: withDns, extras: emptyExtras() }, VNETS, 'x');
+    expect(design.nodes.find((n) => n.data.name === 'vnet-spoke')!.data).toMatchObject({ dnsServers: ['10.0.1.4'] });
+  });
+
+  it('opens large imports collapsed', () => {
+    const many = Array.from({ length: 80 }, (_, i) => resources.map((r) => JSON.parse(JSON.stringify(r).replaceAll('rg-net', `rg-${i}`)) as AzResource)).flat();
+    const vnets = many.filter((r) => r.type === 'microsoft.network/virtualnetworks').map((r) => r.id);
+    const { design } = mapInventory({ resources: many, extras: emptyExtras() }, vnets, 'big');
+    expect(design.nodes.length).toBeGreaterThan(COLLAPSE_ABOVE);
+    const vnetNodes = design.nodes.filter((n) => n.type === 'vnet');
+    expect(vnetNodes.every((n) => (n.data as { collapsed?: boolean }).collapsed)).toBe(true);
   });
 });

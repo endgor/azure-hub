@@ -1,3 +1,4 @@
+import { COLLAPSED_SIZE } from '../collapse';
 import { formatIp, nextFreeIp, parseCidr, parseIp } from '../ip';
 import {
   DESIGN_VERSION,
@@ -352,8 +353,11 @@ const CELL = { w: 120, h: 105 };
 const SUBNET_MIN = { w: 250, h: 170 };
 const VNET_PAD = { x: 20, top: 70, bottom: 25, gap: 25 };
 const SUBNETS_PER_ROW = 4;
-const ROW_MAX_WIDTH = 2600;
+/** Narrowest the VNet grid gets, so small imports still read left to right. */
+const MIN_ROW_WIDTH = 2000;
 const GAP = 120;
+/** Above this many nodes, imports start with every VNet collapsed. */
+export const COLLAPSE_ABOVE = 1500;
 
 interface Box {
   w: number;
@@ -434,10 +438,12 @@ export function mapInventory(inventory: Inventory, vnetIds: string[], name: stri
   /* --- VNets and subnets --- */
   const vnets = index.of(T.vnet).filter((vnet) => selected.has(key(vnet.id)));
   for (const vnet of vnets) {
+    const dnsServers: string[] = vnet.properties?.dhcpOptions?.dnsServers ?? [];
     addNode('vnet', key(vnet.id), {
       name: vnet.name,
       addressSpaces: vnet.properties?.addressSpace?.addressPrefixes ?? [],
       region: vnet.location ?? '',
+      ...(dnsServers.length ? { dnsServers } : {}),
     });
     for (const subnet of vnet.properties?.subnets ?? []) {
       const p = subnet.properties ?? {};
@@ -857,10 +863,14 @@ export function mapInventory(inventory: Inventory, vnetIds: string[], name: stri
 const TOP_BAND: ResourceKind[] = ['internet', 'onPremises', 'vwanHub', 'loadBalancer'];
 
 function layout(nodes: DesignNode[], edges: DesignEdge[]) {
+  // Big tenants open as an overview: each VNet is a summary box until expanded.
+  const collapse = nodes.length > COLLAPSE_ABOVE;
   const children = new Map<string, DesignNode[]>();
   for (const node of nodes) {
     if (!node.parentId) continue;
-    children.set(node.parentId, [...(children.get(node.parentId) ?? []), node]);
+    const list = children.get(node.parentId);
+    if (list) list.push(node);
+    else children.set(node.parentId, [node]);
   }
 
   // Subnets: resources in a grid of up to three columns.
@@ -899,9 +909,15 @@ function layout(nodes: DesignNode[], edges: DesignEdge[]) {
       width = Math.max(width, x - VNET_PAD.gap + VNET_PAD.x);
     });
     const height = subnets.length ? y + rowHeight + VNET_PAD.bottom : 160;
-    vnet.width = width;
-    vnet.height = height;
-    vnetBox.set(vnet.id, { w: width, h: height });
+    if (collapse) {
+      vnet.data = { ...vnet.data, collapsed: true, expandedSize: { width, height } };
+      vnet.width = COLLAPSED_SIZE.vnet.width;
+      vnet.height = COLLAPSED_SIZE.vnet.height;
+    } else {
+      vnet.width = width;
+      vnet.height = height;
+    }
+    vnetBox.set(vnet.id, { w: vnet.width, h: vnet.height });
   }
 
   // Top band: internet, sites, hubs, public load balancers.
@@ -910,15 +926,59 @@ function layout(nodes: DesignNode[], edges: DesignEdge[]) {
     node.position = { x: 40 + i * 180, y: 40 };
   });
 
-  // VNets, busiest (most connections) first, wrapped into rows.
-  const degree = (id: string) => edges.filter((e) => e.source === id || e.target === id).length;
-  const vnets = nodes.filter((n) => n.type === 'vnet').sort((a, b) => degree(b.id) - degree(a.id));
-  let x = 40;
+  // Hubs (gateways, firewalls, Route Server, or many peerings) get their own row on
+  // top; the rest form a grid shaped for a 16:9 overview, busiest first.
+  const degrees = new Map<string, number>();
+  for (const edge of edges) {
+    degrees.set(edge.source, (degrees.get(edge.source) ?? 0) + 1);
+    degrees.set(edge.target, (degrees.get(edge.target) ?? 0) + 1);
+  }
+  const degree = (id: string) => degrees.get(id) ?? 0;
+  const vnetOf = new Map<string, string>();
+  for (const node of nodes) {
+    if (node.type === 'subnet' && node.parentId) vnetOf.set(node.id, node.parentId);
+  }
+  const hubKinds = new Set<ResourceKind>(['firewall', 'vpnGateway', 'erGateway', 'routeServer']);
+  const hubVnets = new Set<string>();
+  for (const node of nodes) {
+    if (hubKinds.has(node.type) && node.parentId && vnetOf.has(node.parentId)) hubVnets.add(vnetOf.get(node.parentId)!);
+  }
+  const peerings = new Map<string, number>();
+  for (const edge of edges) {
+    if (edge.type !== 'peering') continue;
+    peerings.set(edge.source, (peerings.get(edge.source) ?? 0) + 1);
+    peerings.set(edge.target, (peerings.get(edge.target) ?? 0) + 1);
+  }
+  const allVnets = nodes.filter((n) => n.type === 'vnet').sort((a, b) => degree(b.id) - degree(a.id) || String(a.data.name).localeCompare(String(b.data.name)));
+  const isHub = (vnet: DesignNode) => allVnets.length > 3 && (hubVnets.has(vnet.id) || (peerings.get(vnet.id) ?? 0) >= 3);
+  const hubRow = allVnets.filter(isHub);
+  const vnets = allVnets.filter((vnet) => !isHub(vnet));
+
+  const area = vnets.reduce((sum, vnet) => {
+    const box = vnetBox.get(vnet.id)!;
+    return sum + (box.w + GAP) * (box.h + GAP);
+  }, 0);
+  const widest = Math.max(0, ...allVnets.map((vnet) => vnetBox.get(vnet.id)!.w));
+  const rowWidth = Math.max(MIN_ROW_WIDTH, widest + GAP, Math.sqrt(area * (16 / 9)));
+
   let y = top.length ? 260 : 40;
+  if (hubRow.length) {
+    const hubWidth = hubRow.reduce((sum, vnet) => sum + vnetBox.get(vnet.id)!.w + GAP, -GAP);
+    let x = 40 + Math.max(0, (rowWidth - hubWidth) / 2);
+    let hubHeight = 0;
+    for (const vnet of hubRow) {
+      const box = vnetBox.get(vnet.id)!;
+      vnet.position = { x, y };
+      x += box.w + GAP;
+      hubHeight = Math.max(hubHeight, box.h);
+    }
+    y += hubHeight + GAP * 2;
+  }
+  let x = 40;
   let rowHeight = 0;
   for (const vnet of vnets) {
     const box = vnetBox.get(vnet.id)!;
-    if (x > 40 && x + box.w > ROW_MAX_WIDTH) {
+    if (x > 40 && x + box.w > 40 + rowWidth) {
       x = 40;
       y += rowHeight + GAP;
       rowHeight = 0;
@@ -929,8 +989,24 @@ function layout(nodes: DesignNode[], edges: DesignEdge[]) {
   }
   y += rowHeight + GAP;
 
-  // Bottom band: NSGs, route tables, NAT gateways, DNS zones.
-  const rest = nodes.filter((n) => !n.parentId && n.type !== 'vnet' && !TOP_BAND.includes(n.type));
+  // Bottom band: NSGs, route tables, NAT gateways, DNS zones. Things serving the hubs (and
+  // DNS zones) come first, so they sit next to the grid; spoke-only ones follow, and are
+  // usually hidden while their VNet is collapsed.
+  const attachedVnets = new Map<string, Set<string>>();
+  for (const edge of edges) {
+    if (edge.type !== 'association' && edge.type !== 'dnsLink') continue;
+    const vnet = vnetOf.get(edge.target) ?? (hubRow.some((h) => h.id === edge.target) ? edge.target : undefined);
+    if (!vnet) continue;
+    const set = attachedVnets.get(edge.source) ?? new Set<string>();
+    set.add(vnet);
+    attachedVnets.set(edge.source, set);
+  }
+  const hubIds = new Set(hubRow.map((vnet) => vnet.id));
+  const servesHub = (node: DesignNode) =>
+    node.type === 'privateDnsZone' || [...(attachedVnets.get(node.id) ?? [])].some((vnet) => hubIds.has(vnet)) || !attachedVnets.has(node.id);
+  const rest = nodes
+    .filter((n) => !n.parentId && n.type !== 'vnet' && !TOP_BAND.includes(n.type))
+    .sort((a, b) => Number(servesHub(b)) - Number(servesHub(a)));
   rest.forEach((node, i) => {
     node.position = { x: 40 + (i % 12) * 160, y: y + Math.floor(i / 12) * 140 };
   });

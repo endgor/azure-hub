@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CATALOG, ENDPOINT_KINDS } from '@/lib/netsim/catalog';
 import type { SuggestedTrace } from '@/lib/netsim/examples';
 import { formatIp } from '@/lib/netsim/ip';
@@ -8,7 +8,7 @@ import type { Hop, PathResult, TraceRequest, TraceResult } from '@/lib/netsim/tr
 import type { Issue } from '@/lib/netsim/validate';
 import type { ResourceKind } from '@/lib/netsim/types';
 import type { FlowNode } from './flow';
-import { cx, Field, inputClass, KindIcon, Segmented, SwapIcon } from './ui';
+import { cx, Field, inputClass, KindIcon, SearchIcon, Segmented, SwapIcon } from './ui';
 
 /* ------------------------------------------------------------------ */
 /* Simulate                                                           */
@@ -28,6 +28,147 @@ const HOP_DOT: Record<Hop['status'], string> = {
   warn: 'bg-amber-400',
   info: 'bg-slate-300',
 };
+
+export interface EndpointOption {
+  id: string;
+  kind: ResourceKind;
+  name: string;
+}
+
+/** Everything that can send or receive a trace, sorted by kind then name. Compute once per structural change. */
+export function endpointOptions(nodes: FlowNode[]): EndpointOption[] {
+  return nodes
+    .filter((node) => ENDPOINT_KINDS.includes(node.type as ResourceKind))
+    .map((node) => ({ id: node.id, kind: node.type as ResourceKind, name: String(node.data.name) }))
+    .sort((a, b) => ENDPOINT_KINDS.indexOf(a.kind) - ENDPOINT_KINDS.indexOf(b.kind) || a.name.localeCompare(b.name));
+}
+
+const PICKER_LIMIT = 50;
+
+/**
+ * A searchable resource picker. A native select with thousands of options is slow to
+ * render and impossible to scan, so this shows at most 50 matches for what you type.
+ */
+function ResourcePicker({ options, value, onPick, label }: { options: EndpointOption[]; value: string; onPick: (id: string) => void; label: string }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  const selected = useMemo(() => options.find((option) => option.id === value), [options, value]);
+  const matches = useMemo(() => {
+    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const result: EndpointOption[] = [];
+    for (const option of options) {
+      const text = `${option.name} ${CATALOG[option.kind].label}`.toLowerCase();
+      if (words.every((word) => text.includes(word))) result.push(option);
+      if (result.length > PICKER_LIMIT) break;
+    }
+    return result;
+  }, [options, query]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: PointerEvent) => {
+      if (!box.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [open]);
+
+  const pick = (option: EndpointOption) => {
+    onPick(option.id);
+    setOpen(false);
+    setQuery('');
+  };
+
+  return (
+    <Field label={label}>
+      <div ref={box} className="relative">
+        {open ? (
+          <div className="relative">
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+              <SearchIcon />
+            </span>
+            <input
+              autoFocus
+              className={cx(inputClass, 'pl-9')}
+              placeholder={selected ? selected.name : 'Type to search…'}
+              value={query}
+              role="combobox"
+              aria-expanded
+              aria-controls={`${label}-options`}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setActive(0);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'ArrowDown') {
+                  event.preventDefault();
+                  setActive((i) => Math.min(i + 1, Math.min(matches.length, PICKER_LIMIT) - 1));
+                } else if (event.key === 'ArrowUp') {
+                  event.preventDefault();
+                  setActive((i) => Math.max(i - 1, 0));
+                } else if (event.key === 'Enter' && matches[active]) {
+                  event.preventDefault();
+                  pick(matches[active]);
+                } else if (event.key === 'Escape') {
+                  setOpen(false);
+                  setQuery('');
+                }
+              }}
+            />
+          </div>
+        ) : (
+          <button type="button" className={cx(inputClass, 'flex items-center gap-2 text-left')} onClick={() => setOpen(true)}>
+            {selected ? (
+              <>
+                <KindIcon kind={selected.kind} className="h-4 w-4 shrink-0" />
+                <span className="min-w-0 flex-1 truncate">
+                  {selected.name} <span className="text-slate-400">· {CATALOG[selected.kind].label}</span>
+                </span>
+              </>
+            ) : (
+              <span className="flex-1 text-slate-400">Choose a resource…</span>
+            )}
+          </button>
+        )}
+        {open && (
+          <ul
+            id={`${label}-options`}
+            role="listbox"
+            className="absolute left-0 right-0 top-full z-30 mt-1 max-h-72 overflow-auto rounded-2xl border border-slate-200 bg-white p-1 shadow-[0_16px_40px_-16px_rgba(15,23,42,0.35)]"
+          >
+            {matches.slice(0, PICKER_LIMIT).map((option, index) => (
+              <li
+                key={option.id}
+                role="option"
+                aria-selected={option.id === value}
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={() => pick(option)}
+                onMouseEnter={() => setActive(index)}
+                className={cx(
+                  'flex cursor-pointer items-center gap-2 rounded-xl px-2.5 py-1.5 text-[13px]',
+                  index === active ? 'bg-sky-50 text-sky-700' : 'text-slate-600',
+                  option.id === value && 'font-semibold'
+                )}
+              >
+                <KindIcon kind={option.kind} className="h-4 w-4 shrink-0" />
+                <span className="min-w-0 flex-1 truncate">{option.name}</span>
+                <span className="shrink-0 text-[11px] text-slate-400">{CATALOG[option.kind].label}</span>
+              </li>
+            ))}
+            {matches.length === 0 && <li className="px-3 py-3 text-center text-[12px] text-slate-400">Nothing matches.</li>}
+            {matches.length > PICKER_LIMIT && (
+              <li className="px-3 py-2 text-center text-[11.5px] text-slate-400">
+                Showing the first {PICKER_LIMIT} of {options.length.toLocaleString()} resources. Type to narrow it down.
+              </li>
+            )}
+          </ul>
+        )}
+      </div>
+    </Field>
+  );
+}
 
 function HopList({ path, title, onSelect }: { path: PathResult; title: string; onSelect: (id: string) => void }) {
   return (
@@ -75,7 +216,7 @@ const VERDICT_WORD: Record<TraceResult['verdict'], string> = {
 };
 
 export function SimulatePanel({
-  nodes,
+  endpoints,
   request,
   onChange,
   result,
@@ -83,7 +224,7 @@ export function SimulatePanel({
   onSelectNode,
   names,
 }: {
-  nodes: FlowNode[];
+  endpoints: EndpointOption[];
   request: TraceRequest;
   onChange: (request: TraceRequest) => void;
   result: TraceResult | null;
@@ -93,26 +234,8 @@ export function SimulatePanel({
   names: string[];
 }) {
   const byName = request.destinationName !== undefined;
-  const endpoints = useMemo(
-    () =>
-      nodes
-        .filter((node) => ENDPOINT_KINDS.includes(node.type as ResourceKind))
-        .map((node) => ({ id: node.id, kind: node.type as ResourceKind, name: String(node.data.name) }))
-        .sort((a, b) => ENDPOINT_KINDS.indexOf(a.kind) - ENDPOINT_KINDS.indexOf(b.kind) || a.name.localeCompare(b.name)),
-    [nodes]
-  );
-
   const select = (value: string, onPick: (id: string) => void, label: string) => (
-    <Field label={label}>
-      <select className={inputClass} value={value} onChange={(e) => onPick(e.target.value)}>
-        <option value="">Choose a resource…</option>
-        {endpoints.map((endpoint) => (
-          <option key={endpoint.id} value={endpoint.id}>
-            {endpoint.name} · {CATALOG[endpoint.kind].label}
-          </option>
-        ))}
-      </select>
-    </Field>
+    <ResourcePicker options={endpoints} value={value} onPick={onPick} label={label} />
   );
 
   if (endpoints.length < 2) {

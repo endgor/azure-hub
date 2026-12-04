@@ -72,22 +72,29 @@ function Packet({
   );
 }
 
-export function PathOverlay({ result, nodes }: { result: TraceResult | null; nodes: FlowNode[] }) {
-  const { getInternalNode } = useReactFlow();
+/**
+ * `resolve` maps a node to the one actually on screen: a resource inside a collapsed
+ * VNet or subnet is drawn at that container.
+ */
+export function PathOverlay({ result, resolve }: { result: TraceResult | null; resolve: (id: string) => string }) {
+  const { getInternalNode } = useReactFlow<FlowNode>();
   if (!result?.forward) return null;
 
-  const byId = new Map(nodes.map((node) => [node.id, node]));
   const anchor = (id: string): Point | null => {
-    const internal = getInternalNode(id);
-    const node = byId.get(id);
-    if (!internal || !node) return null;
+    const internal = getInternalNode(resolve(id));
+    if (!internal) return null;
     const { x, y } = internal.internals.positionAbsolute;
-    const width = internal.measured.width ?? 0;
-    const height = internal.measured.height ?? 0;
-    if (CONTAINER_KINDS.includes(node.type as never)) return { x: x + width / 2, y: y + height / 2 };
+    const width = internal.measured.width ?? internal.width ?? 0;
+    const height = internal.measured.height ?? internal.height ?? 0;
+    if (CONTAINER_KINDS.includes(internal.type as never)) return { x: x + width / 2, y: y + height / 2 };
     return { x: x + width / 2, y: y + 33 };
   };
-  const points = (ids: string[]) => ids.map(anchor).filter((p): p is Point => p !== null);
+  // Hops inside the same collapsed container land on the same point; keep one.
+  const points = (ids: string[]) =>
+    ids
+      .map(anchor)
+      .filter((p): p is Point => p !== null)
+      .filter((p, i, list) => i === 0 || p.x !== list[i - 1].x || p.y !== list[i - 1].y);
 
   const forward = points(result.forward.nodeIds);
   const back = result.ret ? points(result.ret.nodeIds) : [];

@@ -105,12 +105,25 @@ interface Base {
   notes?: string;
 }
 
-export interface VnetData extends Base {
-  addressSpaces: string[];
-  region: string;
+/** View state for VNets and subnets. The simulation ignores it. */
+interface Collapsible {
+  /** Shown as a summary box with its contents hidden. */
+  collapsed?: boolean;
+  /** Size to restore when expanded again. */
+  expandedSize?: { width: number; height: number };
 }
 
-export interface SubnetData extends Base {
+export interface VnetData extends Base, Collapsible {
+  addressSpaces: string[];
+  region: string;
+  /**
+   * Custom DNS servers (VNet "DNS servers" setting). Empty means Azure-provided DNS.
+   * Typically a DNS Private Resolver inbound endpoint, Azure Firewall DNS proxy or domain controllers in the hub.
+   */
+  dnsServers?: string[];
+}
+
+export interface SubnetData extends Base, Collapsible {
   cidr: string;
   /** Default outbound access disabled (default for VNets created after March 2026). */
   privateSubnet: boolean;

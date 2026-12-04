@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import Link from 'next/link';
 import {
   Background,
@@ -38,20 +38,21 @@ import type { ImportResult } from '@/lib/netsim/azure/mapper';
 import { decodeShareFragment, encodeShareFragment, hasShareFragment } from '@/lib/netsim/share';
 import { copyToClipboard } from '@/lib/clipboard';
 import { knownNames } from '@/lib/netsim/dns';
-import { linkTargets } from '@/lib/netsim/links';
+import { buildLinkIndex, linkTargets } from '@/lib/netsim/links';
+import { collapsedSummaries, toggleCollapsed, visibleAncestor } from '@/lib/netsim/collapse';
 import { traceFlow, type TraceRequest } from '@/lib/netsim/trace';
 import type { ColorId, Design, EdgeKind, ResourceKind } from '@/lib/netsim/types';
 import { validateDesign, type Severity } from '@/lib/netsim/validate';
 
-import { SimContext, type Attachment, type SimContextValue, type TraceMark } from './context';
+import { SimContext, SimStore, type Attachment, type TraceMark } from './context';
 import { EDGE_TYPES } from './edges';
-import { CONTAINER_KINDS, semanticKey, toDesign, toFlowEdges, toFlowNodes, type FlowEdge, type FlowNode } from './flow';
+import { CONTAINER_KINDS, toDesign, toFlowEdges, toFlowNodes, useStructureRevision, type FlowEdge, type FlowNode } from './flow';
 import { AzureImportModal } from './AzureImport';
 import { InspectPanel } from './InspectPanel';
 import { NODE_TYPES } from './nodes';
 import { DRAG_MIME, Palette } from './Palette';
 import { PathOverlay } from './PathOverlay';
-import { IssuesPanel, RoutesPanel, SimulatePanel } from './ResultPanels';
+import { endpointOptions, IssuesPanel, RoutesPanel, SimulatePanel } from './ResultPanels';
 import {
   ArrowLeftIcon,
   BookIcon,
@@ -329,8 +330,16 @@ function CanvasMenu({
   );
 }
 
+/** Longer links get cut off by chat apps and email clients. */
+const SHARE_LINK_LIMIT = 32_000;
+
+/** Above this many nodes the minimap is left out. */
+const MINIMAP_LIMIT = 3000;
+
 function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
   const rf = useReactFlow<FlowNode, FlowEdge>();
+  /** Canvas state nodes subscribe to (see SimStore). */
+  const store = useMemo(() => new SimStore(), []);
   const [linkMode, setLinkMode] = useState<{ sourceId: string; targets: Set<string> } | null>(null);
   const [nodes, setNodes] = useState<FlowNode[]>([]);
   const [edges, setEdges] = useState<FlowEdge[]>([]);
@@ -478,12 +487,16 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
       });
       return;
     } else {
-      const draft = loadDraft();
-      if (draft) {
-        loadDesign(draft.design, { savedId: draft.savedId });
-        const saved = draft.savedId ? listSaved().find((s) => s.id === draft.savedId) : undefined;
-        setLastSavedJson(saved ? JSON.stringify(saved.design) : '');
-      }
+      void (async () => {
+        const draft = await loadDraft();
+        if (draft) {
+          loadDesign(draft.design, { savedId: draft.savedId });
+          const saved = draft.savedId ? (await listSaved()).find((s) => s.id === draft.savedId) : undefined;
+          setLastSavedJson(saved ? JSON.stringify(saved.design) : '');
+        }
+        setLoaded(true);
+      })();
+      return;
     }
     setLoaded(true);
   }, [loadDesign, teaser, toast]);
@@ -492,8 +505,7 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
   useEffect(() => {
     if (!loaded || teaser) return;
     const timer = setTimeout(() => {
-      const ok = saveDraft({ design: toDesign(name, nodes, edges), savedId, updatedAt: Date.now() });
-      setAutosaved(ok ? 'saved' : 'unavailable');
+      void saveDraft({ design: toDesign(name, nodes, edges), savedId, updatedAt: Date.now() }).then((ok) => setAutosaved(ok ? 'saved' : 'unavailable'));
     }, 600);
     return () => clearTimeout(timer);
   }, [loaded, teaser, nodes, edges, name, savedId]);
@@ -509,7 +521,7 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
   }, []);
 
   /* ---------------- engine ---------------- */
-  const key = semanticKey(nodes, edges);
+  const key = useStructureRevision(nodes, edges);
   const design = useMemo(() => toDesign(name, nodes, edges), [key, name]);
   const topo = useMemo(() => buildTopology(design), [design]);
   const issues = useMemo(() => validateDesign(design, topo), [design, topo]);
@@ -523,6 +535,47 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
     [topo, request]
   );
 
+  // Only structure matters here, so these are rebuilt on edits, not on every drag frame.
+  const nodesById = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [key]);
+  const collapsed = useMemo(() => collapsedSummaries(nodes), [key]);
+  const resolveVisible = useCallback((id: string) => visibleAncestor(nodesById, id), [nodesById]);
+  // React Flow only gets what is on screen: nodes inside collapsed containers (and their
+  // edges) stay in our state for the simulation, but React Flow would otherwise process
+  // all of them on every frame.
+  const hiddenIds = useMemo(() => new Set(nodes.filter((n) => n.hidden).map((n) => n.id)), [key]);
+  const viewNodes = useMemo(() => (hiddenIds.size ? nodes.filter((n) => !hiddenIds.has(n.id)) : nodes), [nodes, hiddenIds]);
+  // A connection to something inside a collapsed container is drawn to the container
+  // instead (a VPN to a gateway in a collapsed hub ends at the hub). Connections that
+  // would start and end on the same box are dropped, as are detail links (see below).
+  const proxyEdges = useRef(new WeakMap<FlowEdge, FlowEdge>());
+  const viewEdges = useMemo(() => {
+    if (!hiddenIds.size) return edges;
+    const result: FlowEdge[] = [];
+    const seen = new Set<string>();
+    for (const edge of edges) {
+      if (!hiddenIds.has(edge.source) && !hiddenIds.has(edge.target)) {
+        result.push(edge);
+        continue;
+      }
+      // Backend pools, zone groups and NSG/UDR attachments are details of what's inside; they stay hidden.
+      if (edge.type === 'backend' || edge.type === 'zoneGroup' || edge.type === 'association') continue;
+      const source = resolveVisible(edge.source);
+      const target = resolveVisible(edge.target);
+      if (source === target || hiddenIds.has(source) || hiddenIds.has(target)) continue;
+      const pair = `${edge.type}|${source}|${target}`;
+      if (seen.has(pair)) continue;
+      seen.add(pair);
+      let proxy = proxyEdges.current.get(edge);
+      if (!proxy || proxy.source !== source || proxy.target !== target) {
+        proxy = { ...edge, source, target, selectable: false, deletable: false };
+        proxyEdges.current.set(edge, proxy);
+      }
+      result.push(proxy);
+    }
+    return result;
+  }, [edges, hiddenIds, resolveVisible]);
+  const endpoints = useMemo(() => endpointOptions(nodes), [key]);
+
   const traceMarks = useMemo(() => {
     const marks = new Map<string, TraceMark>();
     if (!trace) return marks;
@@ -534,8 +587,16 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
     for (const id of [trace.forward?.blockedAt, trace.ret?.blockedAt, ...trace.notes.filter((n) => n.status === 'blocked').map((n) => n.nodeId)]) {
       if (id) marks.set(id, 'blocked');
     }
+    // A collapsed VNet or subnet shows the strongest mark of what it hides.
+    const strength: Record<TraceMark, number> = { blocked: 4, source: 3, destination: 3, path: 2, return: 1 };
+    for (const [id, mark] of [...marks]) {
+      const shown = visibleAncestor(nodesById, id);
+      if (shown === id) continue;
+      const current = marks.get(shown);
+      if (!current || strength[mark] > strength[current]) marks.set(shown, mark);
+    }
     return marks;
-  }, [trace, request.sourceId, request.destinationId]);
+  }, [trace, request.sourceId, request.destinationId, nodesById]);
 
   const issueLevels = useMemo(() => {
     const rank: Record<Severity, number> = { error: 0, warning: 1, info: 2 };
@@ -549,7 +610,7 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
   }, [issues]);
 
   const attachments = useMemo(() => {
-    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const byId = nodesById;
     const map = new Map<string, Attachment[]>();
     for (const edge of edges) {
       if (edge.type !== 'association') continue;
@@ -560,7 +621,7 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
       map.set(edge.target, list);
     }
     return map;
-  }, [nodes, edges]);
+  }, [key]);
 
   /* ---------------- mutations ---------------- */
   const updateNode = useCallback(
@@ -621,21 +682,35 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
     [toast, updateNode]
   );
 
+  /** Selects a node and centres it, first opening any collapsed VNet or subnet it is in. */
   const selectNode = useCallback(
     (id: string) => {
-      const node = rf.getNode(id);
-      if (!node) return;
-      setNodes((list) => list.map((n) => ({ ...n, selected: n.id === id })));
-      setEdges((list) => list.map((e) => ({ ...e, selected: false })));
+      let list = nodesRef.current;
+      const byId = new Map(list.map((n) => [n.id, n]));
+      if (!byId.has(id)) return;
+      const closed: string[] = [];
+      for (let current = byId.get(id); current?.parentId; current = byId.get(current.parentId)) {
+        if (byId.get(current.parentId)?.data.collapsed) closed.unshift(current.parentId);
+      }
+      if (closed.length) {
+        record();
+        for (const container of closed) list = toggleCollapsed(list, container, edgesRef.current);
+      }
+      setNodes(list.map((n) => (Boolean(n.selected) === (n.id === id) ? n : { ...n, selected: n.id === id })));
+      setEdges((edgeList) => edgeList.map((e) => (e.selected ? { ...e, selected: false } : e)));
       setSelection({ nodeId: id, edgeId: null });
-      const internal = rf.getInternalNode(id);
-      if (internal) {
+      const center = () => {
+        const internal = rf.getInternalNode(id);
+        if (!internal) return;
         const { x, y } = internal.internals.positionAbsolute;
         const { width = 0, height = 0 } = internal.measured;
         rf.setCenter(x + width / 2, y + height / 2, { zoom: Math.max(rf.getZoom(), 0.9), duration: 350 });
-      }
+      };
+      // Freshly revealed nodes need a frame to be measured.
+      if (closed.length) setTimeout(center, 80);
+      else center();
     },
-    [rf]
+    [rf, record]
   );
 
   /** Selects one node or edge without moving the viewport. */
@@ -1035,27 +1110,39 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
 
   const onNodeDoubleClick = useCallback(
     (_: unknown, node: FlowNode) => {
+      // Double-clicking a collapsed VNet or subnet opens it (the arrow is hidden when zoomed out).
+      if (node.data.collapsed) {
+        store.actions.toggleCollapse(node.id);
+        return;
+      }
       showSettings();
       setRenamingId(node.id);
     },
-    [showSettings]
+    [showSettings, store]
   );
 
   /* ---------------- linking ---------------- */
-  const linkable = useMemo(
-    () => new Set(nodes.filter((node) => linkTargets(nodes, edges, node.id).length > 0).map((node) => node.id)),
-    // Only structure matters, not positions.
-    [key]
+  // Asked lazily, when the pointer is over a node; the index keeps each answer linear.
+  const linkIndex = useMemo(() => ({ index: buildLinkIndex(nodes, edges), answers: new Map<string, boolean>() }), [key]);
+  const canLink = useCallback(
+    (id: string) => {
+      const cached = linkIndex.answers.get(id);
+      if (cached !== undefined) return cached;
+      const answer = linkTargets(nodesRef.current, edgesRef.current, id, linkIndex.index, 1).length > 0;
+      linkIndex.answers.set(id, answer);
+      return answer;
+    },
+    [linkIndex]
   );
 
   const startLink = useCallback(
     (id: string) => {
-      const targets = linkTargets(nodesRef.current, edgesRef.current, id);
+      const targets = linkTargets(nodesRef.current, edgesRef.current, id, linkIndex.index);
       if (targets.length === 0) return toast('Nothing left to link this to.');
       setContextMenu(null);
       setLinkMode({ sourceId: id, targets: new Set(targets.map((t) => t.id)) });
     },
-    [toast]
+    [toast, linkIndex]
   );
 
   const onNodeClick = useCallback(
@@ -1075,29 +1162,40 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
   );
 
   /* ---------------- rename ---------------- */
-  const sim: SimContextValue = useMemo(
-    () => ({
+  const toggleCollapse = useCallback(
+    (id: string) => {
+      record();
+      setNodes((list) => toggleCollapsed(list, id, edgesRef.current));
+    },
+    [record]
+  );
+
+  store.impl = {
+    startRename: setRenamingId,
+    rename: (id, value) => {
+      if (value !== null && value.trim()) updateNode(id, { name: value.trim() });
+      setRenamingId(null);
+    },
+    removeEdge,
+    removeNode,
+    setColor: (id, color) => updateNode(id, { color }),
+    setHoveredEdge,
+    canLink,
+    startLink,
+    toggleCollapse,
+  };
+  useLayoutEffect(() => {
+    store.set({
       traceMarks,
       issueLevels,
       attachments,
       renamingId,
-      startRename: setRenamingId,
-      rename: (id, value) => {
-        if (value !== null && value.trim()) updateNode(id, { name: value.trim() });
-        setRenamingId(null);
-      },
-      removeEdge,
-      removeNode,
-      setColor: (id, color) => updateNode(id, { color }),
       hoveredEdgeId,
-      setHoveredEdge,
-      linkable,
       linkSourceId: linkMode?.sourceId ?? null,
       linkTargetIds: linkMode?.targets ?? EMPTY_SET,
-      startLink,
-    }),
-    [traceMarks, issueLevels, attachments, renamingId, updateNode, removeEdge, removeNode, hoveredEdgeId, setHoveredEdge, linkable, linkMode, startLink]
-  );
+      collapsed,
+    });
+  }, [store, traceMarks, issueLevels, attachments, renamingId, hoveredEdgeId, linkMode, collapsed]);
 
   /* ---------------- keyboard ---------------- */
   useEffect(() => {
@@ -1123,7 +1221,7 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
   }, [undo, redo, selection.nodeId]);
 
   /* ---------------- design-level actions ---------------- */
-  const isDirty = nodes.length > 0 && JSON.stringify(design) !== lastSavedJson;
+  const isDirty = useMemo(() => nodes.length > 0 && JSON.stringify(design) !== lastSavedJson, [design, lastSavedJson, nodes.length]);
 
   const guarded = useCallback(
     (title: string, action: () => void) => {
@@ -1133,16 +1231,16 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
     [isDirty]
   );
 
-  const saveCurrent = useCallback(() => {
+  const saveCurrent = useCallback(async () => {
     const id = savedId ?? newId('design');
     const current = toDesign(nameRef.current, nodesRef.current, edgesRef.current);
-    if (upsertSaved({ id, design: current, updatedAt: Date.now() })) {
+    if (await upsertSaved({ id, design: current, updatedAt: Date.now() })) {
       setSavedId(id);
       setLastSavedJson(JSON.stringify(current));
       toast(`Saved “${current.name}” to My designs.`, 'success');
       return true;
     }
-    toast('Could not save: browser storage is unavailable.', 'error');
+    toast('Could not save to My designs: the browser refused the write (storage may be full or blocked). Use Export JSON to keep a copy.', 'error');
     return false;
   }, [savedId, toast]);
 
@@ -1168,6 +1266,10 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
   const copyShareLink = async () => {
     const fragment = await encodeShareFragment(toDesign(name, nodes, edges));
     const url = `${window.location.origin}${window.location.pathname}#${fragment}`;
+    if (url.length > SHARE_LINK_LIMIT) {
+      toast(`This design is too large for a link (${Math.round(url.length / 1000)} KB). Use Export JSON to share it instead.`, 'error');
+      return;
+    }
     try {
       await copyToClipboard(url);
       toast(
@@ -1232,7 +1334,7 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
   ];
 
   return (
-    <SimContext.Provider value={sim}>
+    <SimContext.Provider value={store}>
       <div className="netsim-root fixed inset-0 flex flex-col bg-[#f7f8fa] text-slate-800">
         {/* ---------- Top bar ---------- */}
         <header className="relative z-20 flex h-14 shrink-0 items-center gap-2 border-b border-slate-200/70 bg-white/90 px-3 backdrop-blur">
@@ -1269,7 +1371,7 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
               className="w-56 min-w-0 truncate rounded-lg border border-transparent bg-transparent px-2 py-1 text-[13px] font-semibold text-slate-600 outline-none transition hover:border-slate-200 focus:border-sky-300 focus:bg-white focus:ring-4 focus:ring-sky-100"
             />
             <span className="hidden whitespace-nowrap text-[11.5px] text-slate-400 lg:inline">
-              {autosaved === 'unavailable' ? 'Browser storage unavailable' : isDirty ? 'Draft saved in this browser' : savedId ? 'Saved' : ''}
+              {autosaved === 'unavailable' ? 'Draft not saved: use Export JSON' : isDirty ? 'Draft saved in this browser' : savedId ? 'Saved' : ''}
             </span>
           </div>
 
@@ -1315,13 +1417,13 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
             <Button
               variant="ghost"
               onClick={() => {
-                setSavedList(listSaved());
+                void listSaved().then(setSavedList);
                 setModal({ type: 'designs' });
               }}
             >
               <FileIcon /> My designs
             </Button>
-            <Button variant="primary" onClick={saveCurrent} disabled={nodes.length === 0}>
+            <Button variant="primary" onClick={() => void saveCurrent()} disabled={nodes.length === 0}>
               <SaveIcon /> Save
             </Button>
             <Menu
@@ -1424,8 +1526,8 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
             <ReactFlow<FlowNode, FlowEdge>
               className={linkMode ? 'netsim-linking' : undefined}
               nodesConnectable={false}
-              nodes={nodes}
-              edges={edges}
+              nodes={viewNodes}
+              edges={viewEdges}
               nodeTypes={NODE_TYPES}
               edgeTypes={EDGE_TYPES}
               onNodesChange={onNodesChange}
@@ -1465,26 +1567,30 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
               deleteKeyCode={['Delete', 'Backspace']}
               snapToGrid
               snapGrid={[8, 8]}
-              minZoom={0.15}
+              minZoom={0.03}
               maxZoom={2}
               fitView
               fitViewOptions={{ padding: 0.2 }}
+              onlyRenderVisibleElements
               proOptions={{ hideAttribution: false }}
             >
               <Background id="minor" variant={BackgroundVariant.Lines} gap={24} color="#f1f3f7" lineWidth={1} />
               <Background id="major" variant={BackgroundVariant.Lines} gap={120} color="#e6e9ef" lineWidth={1} />
               <Controls position="bottom-left" showInteractive={false} />
-              <MiniMap
-                position="bottom-right"
-                pannable
-                zoomable
-                maskColor="rgba(241,245,249,0.7)"
-                nodeBorderRadius={8}
-                nodeColor={(n) => (n.type === 'vnet' ? colorOf((n.data.color as ColorId) ?? 'sky').tint : n.type === 'subnet' ? '#ffffff' : '#94a3b8')}
-                nodeStrokeColor={(n) => (n.type === 'vnet' ? colorOf((n.data.color as ColorId) ?? 'sky').accent : '#cbd5e1')}
-                className="!rounded-2xl !border !border-slate-200 !shadow-sm"
-              />
-              <PathOverlay result={trace} nodes={nodes} />
+              {/* The minimap draws every node, which costs more than the canvas on very large designs. */}
+              {nodes.length <= MINIMAP_LIMIT && (
+                <MiniMap
+                  position="bottom-right"
+                  pannable
+                  zoomable
+                  maskColor="rgba(241,245,249,0.7)"
+                  nodeBorderRadius={8}
+                  nodeColor={(n) => (n.type === 'vnet' ? colorOf((n.data.color as ColorId) ?? 'sky').tint : n.type === 'subnet' ? '#ffffff' : '#94a3b8')}
+                  nodeStrokeColor={(n) => (n.type === 'vnet' ? colorOf((n.data.color as ColorId) ?? 'sky').accent : '#cbd5e1')}
+                  className="!rounded-2xl !border !border-slate-200 !shadow-sm"
+                />
+              )}
+              <PathOverlay result={trace} resolve={resolveVisible} />
               {linkMode && <LinkPreview sourceId={linkMode.sourceId} />}
             </ReactFlow>
 
@@ -1624,7 +1730,7 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
                 )}
                 {tab === 'simulate' && (
                   <SimulatePanel
-                    nodes={nodes}
+                    endpoints={endpoints}
                     request={request}
                     onChange={setRequest}
                     result={trace}
@@ -1678,10 +1784,12 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
                 <Button
                   variant="primary"
                   onClick={() => {
-                    if (saveCurrent()) {
+                    const action = modal.action;
+                    void saveCurrent().then((ok) => {
+                      if (!ok) return;
                       setModal(null);
-                      modal.action();
-                    }
+                      action();
+                    });
                   }}
                 >
                   Save, then continue
@@ -1802,9 +1910,14 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
                   <IconButton
                     label="Delete"
                     onClick={() => {
-                      deleteSaved(item.id);
-                      setSavedList(listSaved());
-                      if (item.id === savedId) setSavedId(undefined);
+                      void deleteSaved(item.id).then(async (ok) => {
+                        if (ok) {
+                          if (item.id === savedId) setSavedId(undefined);
+                        } else {
+                          toast(`Could not delete “${item.design.name}”: the browser refused the change.`, 'error');
+                        }
+                        setSavedList(await listSaved());
+                      });
                     }}
                     className="hover:bg-rose-50 hover:text-rose-500"
                   >

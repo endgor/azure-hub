@@ -71,8 +71,7 @@ export function defaultData<K extends ResourceKind>(kind: K, nodes: NodeLike[]):
 }
 
 /** Depth of a node in the parent chain (0 = root). */
-export function depthOf(nodes: NodeLike[], id: string): number {
-  const byId = new Map(nodes.map((node) => [node.id, node]));
+export function depthOf(nodes: NodeLike[], id: string, byId: Map<string, NodeLike> = new Map(nodes.map((node) => [node.id, node]))): number {
   let depth = 0;
   let current = byId.get(id);
   while (current?.parentId && depth < 10) {
@@ -84,20 +83,21 @@ export function depthOf(nodes: NodeLike[], id: string): number {
 
 /** React Flow requires parents to come before their children. */
 export function sortParentsFirst<T extends NodeLike>(nodes: T[]): T[] {
-  const depth = new Map(nodes.map((node) => [node.id, depthOf(nodes, node.id)]));
+  const byId = new Map<string, NodeLike>(nodes.map((node) => [node.id, node]));
+  const depth = new Map(nodes.map((node) => [node.id, depthOf(nodes, node.id, byId)]));
   return [...nodes].sort((a, b) => (depth.get(a.id) ?? 0) - (depth.get(b.id) ?? 0));
 }
 
 /** All descendants of a node. */
 export function descendantsOf(nodes: NodeLike[], id: string): Set<string> {
   const result = new Set<string>();
-  let frontier = [id];
-  while (frontier.length > 0) {
-    const next: string[] = [];
+  let frontier = new Set([id]);
+  while (frontier.size > 0) {
+    const next = new Set<string>();
     for (const node of nodes) {
-      if (node.parentId && frontier.includes(node.parentId) && !result.has(node.id)) {
+      if (node.parentId && frontier.has(node.parentId) && !result.has(node.id)) {
         result.add(node.id);
-        next.push(node.id);
+        next.add(node.id);
       }
     }
     frontier = next;
