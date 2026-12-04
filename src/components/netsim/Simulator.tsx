@@ -1240,7 +1240,7 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
       toast(`Saved “${current.name}” to My designs.`, 'success');
       return true;
     }
-    toast('Could not save: browser storage is unavailable.', 'error');
+    toast('Could not save to My designs: the browser refused the write (storage may be full or blocked). Use Export JSON to keep a copy.', 'error');
     return false;
   }, [savedId, toast]);
 
@@ -1371,7 +1371,7 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
               className="w-56 min-w-0 truncate rounded-lg border border-transparent bg-transparent px-2 py-1 text-[13px] font-semibold text-slate-600 outline-none transition hover:border-slate-200 focus:border-sky-300 focus:bg-white focus:ring-4 focus:ring-sky-100"
             />
             <span className="hidden whitespace-nowrap text-[11.5px] text-slate-400 lg:inline">
-              {autosaved === 'unavailable' ? 'Browser storage unavailable' : isDirty ? 'Draft saved in this browser' : savedId ? 'Saved' : ''}
+              {autosaved === 'unavailable' ? 'Draft not saved: use Export JSON' : isDirty ? 'Draft saved in this browser' : savedId ? 'Saved' : ''}
             </span>
           </div>
 
@@ -1910,10 +1910,14 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
                   <IconButton
                     label="Delete"
                     onClick={() => {
-                      void deleteSaved(item.id)
-                        .then(() => listSaved())
-                        .then(setSavedList);
-                      if (item.id === savedId) setSavedId(undefined);
+                      void deleteSaved(item.id).then(async (ok) => {
+                        if (ok) {
+                          if (item.id === savedId) setSavedId(undefined);
+                        } else {
+                          toast(`Could not delete “${item.design.name}”: the browser refused the change.`, 'error');
+                        }
+                        setSavedList(await listSaved());
+                      });
                     }}
                     className="hover:bg-rose-50 hover:text-rose-500"
                   >
