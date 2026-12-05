@@ -85,7 +85,25 @@ jobs:
           git config --local user.name "GitHub Action"
           git add -A
           git status
-          git diff --staged --quiet && echo "changes=false" >> $GITHUB_OUTPUT || (git commit -m "chore: update Azure IP and RBAC data" && git push && echo "changes=true" >> $GITHUB_OUTPUT)
+          if git diff --staged --quiet; then
+            echo "changes=false" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+          git commit -m "chore: update Azure IP and RBAC data"
+          # The fetch steps can run for over an hour, so main may have moved since
+          # checkout. Rebase onto the latest main before pushing, and retry in case
+          # another push lands in between.
+          for attempt in 1 2 3; do
+            git pull --rebase origin main
+            if git push origin HEAD:main; then
+              echo "changes=true" >> $GITHUB_OUTPUT
+              exit 0
+            fi
+            echo "Push rejected (attempt $attempt), retrying..."
+            sleep 5
+          done
+          echo "::error::Could not push data update after 3 attempts"
+          exit 1
 
       - name: Trigger Cloudflare deploy
         if: steps.commit.outputs.changes == 'true'
