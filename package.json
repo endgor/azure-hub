@@ -59,10 +59,10 @@
   "devDependencies": {
     "@azure/identity": "^4.14.1",
     "@next/bundle-analyzer": "16.4.6",
-    "@squinch/pack-azure": "0.22.0",
+    "@squinch/pack-azure": "0.24.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@tailwindcss/typography": "^0.5.20",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "@types/papaparse": "^5.5.2",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
