@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent, ReactElement } from 'react';
 import type { GetStaticProps } from 'next';
 import Layout from '@/components/Layout';
+import { subnetCalculatorTour } from '@/components/tour/tours';
 
 export const getStaticProps: GetStaticProps = async () => {
   return { props: {} };
@@ -17,8 +18,12 @@ import {
   inetAtov,
   inetNtoa,
   isRfc1918Cidr,
-  normaliseNetwork
+  normaliseNetwork,
+  reconstructTreeFromSharePlan,
+  type ReconstructedState
 } from '@/lib/subnet';
+import type { ShareableSubnetPlan } from '@/lib/shareSubnetPlan';
+import TemplateDialog from '@/components/subnet/TemplateDialog';
 import {
   useSubnetTree,
   useSubnetMetadata,
@@ -80,6 +85,17 @@ function collectRenderableRows(tree: Record<string, SubnetNode>, rootId: string)
   }
 
   return rows;
+}
+
+function TemplateIcon(): ReactElement {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+      <path d="M17.5 14v7M14 17.5h7" />
+    </svg>
+  );
 }
 
 export default function SubnetCalculatorPage(): ReactElement {
@@ -173,13 +189,8 @@ export default function SubnetCalculatorPage(): ReactElement {
     return () => clearTimeout(timer);
   }, [shaking]);
 
-  // Restore state from URL on mount
-  useEffect(() => {
-    const reconstructed = restoreFromUrl();
-    if (!reconstructed) {
-      return;
-    }
-
+  // Load a rebuilt plan (from a share link or a template) into every piece of page state.
+  const loadReconstructedPlan = useCallback((reconstructed: ReconstructedState) => {
     setState({
       rootId: reconstructed.rootId,
       tree: reconstructed.tree,
@@ -198,7 +209,24 @@ export default function SubnetCalculatorPage(): ReactElement {
     setIsColorModeActive(false);
     setSelectedColorId(DEFAULT_COLOR_ID);
     closeCommentEditor();
-  }, [restoreFromUrl, setState, setRowColors, setRowComments, setUseAzureReservations, closeCommentEditor]);
+  }, [setState, setRowColors, setRowComments, setUseAzureReservations, closeCommentEditor]);
+
+  // Restore state from URL on mount
+  useEffect(() => {
+    const reconstructed = restoreFromUrl();
+    if (reconstructed) loadReconstructedPlan(reconstructed);
+  }, [restoreFromUrl, loadReconstructedPlan]);
+
+  const [isTemplateDialogOpen, setIsTemplateDialogOpen] = useState(false);
+  const closeTemplateDialog = useCallback(() => setIsTemplateDialogOpen(false), []);
+  const applyTemplatePlan = useCallback(
+    (plan: ShareableSubnetPlan) => {
+      setFormError(null);
+      loadReconstructedPlan(reconstructTreeFromSharePlan(plan));
+      setIsTemplateDialogOpen(false);
+    },
+    [loadReconstructedPlan]
+  );
 
   // Event handlers
   const handleFieldChange = (field: 'network' | 'prefix') => (event: ChangeEvent<HTMLInputElement>) => {
@@ -346,6 +374,7 @@ export default function SubnetCalculatorPage(): ReactElement {
 
   return (
     <Layout
+      tour={subnetCalculatorTour}
       title="Azure Subnet Calculator - Plan & Split CIDR Networks"
       description="Plan Azure address spaces, model subnet splits, and export allocation charts with the Azure Hub subnet calculator."
       keywords={[
@@ -385,7 +414,7 @@ export default function SubnetCalculatorPage(): ReactElement {
         </div>
 
         {/* Network Input Form */}
-        <div className="rounded-xl bg-white p-6 dark:bg-slate-900">
+        <div data-tour="subnet-network" className="rounded-xl bg-white p-6 dark:bg-slate-900">
           <form
             onSubmit={handleApplyNetwork}
             className="grid w-full grid-cols-1 gap-4 sm:grid-cols-[240px_160px_minmax(0,1fr)] sm:items-end"
@@ -455,6 +484,9 @@ export default function SubnetCalculatorPage(): ReactElement {
               </Button>
               <Button type="button" variant="subtle" size="md" icon={<ResetIcon />} disabled={!hasChangesToReset} onClick={handleReset}>
                 Reset
+              </Button>
+              <Button type="button" variant="subtle" size="md" icon={<TemplateIcon />} onClick={() => setIsTemplateDialogOpen(true)} data-tour="subnet-template">
+                Start from template
               </Button>
             </div>
           </form>
@@ -540,6 +572,14 @@ export default function SubnetCalculatorPage(): ReactElement {
 
         <RecommendedSizes />
       </section>
+
+      <TemplateDialog
+        isOpen={isTemplateDialogOpen}
+        onClose={closeTemplateDialog}
+        initialNetwork={state.baseNetwork}
+        initialPrefix={state.basePrefix}
+        onApply={applyTemplatePlan}
+      />
     </Layout>
   );
 }

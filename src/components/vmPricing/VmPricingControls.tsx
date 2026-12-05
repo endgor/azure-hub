@@ -87,7 +87,7 @@ export default function VmPricingControls({
   );
 
   return (
-    <div className="flex flex-wrap items-end gap-x-5 gap-y-4 p-4">
+    <div data-tour="vm-controls" className="flex flex-wrap items-end gap-x-5 gap-y-4 p-4">
       <div className="min-w-[13rem] flex-1 space-y-1.5">
         <span id="vm-region-label" className={labelClass}>
           Region

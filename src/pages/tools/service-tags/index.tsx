@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect, useCallback } from 'react';
 import type { GetStaticProps } from 'next';
 import Link from 'next/link';
 import Layout from '@/components/Layout';
+import { serviceTagsTour } from '@/components/tour/tours';
 import { loadServiceTagsIndex, ServiceTagIndex } from '@/lib/clientIpIndexService';
 import { AzureCloudName } from '@/types/azure';
 import { filterAndSortByQuery } from '@/lib/searchUtils';
@@ -202,6 +203,7 @@ export default function ServiceTags({ baseServiceTags, lastUpdated }: ServiceTag
 
   return (
     <Layout
+      tour={serviceTagsTour}
       title="Azure Service Tags - IP Ranges for Every Tag"
       description={`All ${baseServiceTags.length} Azure service tags with their current IP ranges, regional breakdowns and prefix counts. Refreshed daily from Microsoft's published data.`}
       breadcrumbs={[
@@ -224,7 +226,7 @@ export default function ServiceTags({ baseServiceTags, lastUpdated }: ServiceTag
           <LastUpdated date={lastUpdated} />
         </div>
 
-        <div className="space-y-3">
+        <div data-tour="service-tags-search" className="space-y-3">
           <SearchInput
             placeholder="Search service tags..."
             value={searchTerm}
