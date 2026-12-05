@@ -140,7 +140,7 @@ export function Palette({ onAdd }: Props) {
       </div>
 
       <div className="border-t border-slate-100 px-4 py-3 text-[11.5px] leading-relaxed text-slate-400">
-        Select a resource and drag its link icon to connect it. Drop an NSG, route table or NAT gateway on a subnet to attach it. Hover a line or right-click to remove.
+        Hover a resource and click its + to link it; what it can link to lights up. Hover a line or right-click to remove a link.
       </div>
     </div>
   );

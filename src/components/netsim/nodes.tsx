@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { Handle, NodeResizer, Position, useConnection, type NodeProps } from '@xyflow/react';
+import { Handle, NodeResizer, Position, type NodeProps } from '@xyflow/react';
 import { COLORS, colorOf } from '@/lib/netsim/colors';
 import type {
   ColorId,
@@ -15,44 +15,112 @@ import { useSim, type TraceMark } from './context';
 import type { FlowNode } from './flow';
 import { cx, KindIcon } from './ui';
 
-/** Invisible drop target covering the node while a connection is being dragged. */
-function DropTarget({ nodeId, rounded = 'rounded-2xl', tall = false }: { nodeId: string; rounded?: string; tall?: boolean }) {
-  const connection = useConnection();
-  const active = connection.inProgress && connection.fromNode?.id !== nodeId;
+/**
+ * Invisible anchors. Edges are drawn by the floating edge component, but React Flow
+ * still needs a source and a target handle on every node to render them.
+ */
+function Anchors() {
   return (
-    <Handle
-      type="target"
-      position={Position.Left}
-      isConnectableStart={false}
-      className={cx('netsim-target', rounded, tall && 'netsim-target-tall', active && 'netsim-target-active')}
-    />
+    <>
+      <Handle type="source" position={Position.Right} isConnectable={false} className="netsim-anchor" />
+      <Handle type="target" position={Position.Left} isConnectable={false} className="netsim-anchor" />
+    </>
   );
+}
+
+type Side = 'top' | 'right' | 'bottom' | 'left';
+
+const PLUS_POSITION: Record<Side, string> = {
+  top: 'left-1/2 -top-3 -translate-x-1/2',
+  bottom: 'left-1/2 -bottom-3 -translate-x-1/2',
+  left: '-left-3 top-1/2 -translate-y-1/2',
+  right: '-right-3 top-1/2 -translate-y-1/2',
+};
+
+/**
+ * A "+" on the side of the node nearest the pointer (snapped to the middle of that side).
+ * Only shown while the node can still be linked to something. Clicking it starts link mode.
+ */
+function LinkButton({ nodeId }: { nodeId: string }) {
+  const { linkable, linkSourceId, startLink } = useSim();
+  const anchor = useRef<HTMLSpanElement>(null);
+  const [side, setSide] = useState<Side | null>(null);
+
+  useEffect(() => {
+    const box = anchor.current?.parentElement;
+    const node = box?.closest('.react-flow__node');
+    if (!box || !(node instanceof HTMLElement)) return;
+    const onMove = (event: PointerEvent) => {
+      if ((event.target as HTMLElement).closest('.netsim-plus')) return;
+      const rect = box.getBoundingClientRect();
+      const distances: Record<Side, number> = {
+        top: Math.abs(event.clientY - rect.top),
+        bottom: Math.abs(rect.bottom - event.clientY),
+        left: Math.abs(event.clientX - rect.left),
+        right: Math.abs(rect.right - event.clientX),
+      };
+      const nearest = (Object.keys(distances) as Side[]).reduce((best, key) => (distances[key] < distances[best] ? key : best), 'right');
+      setSide((current) => (current === nearest ? current : nearest));
+    };
+    const onLeave = () => setSide(null);
+    node.addEventListener('pointermove', onMove);
+    node.addEventListener('pointerleave', onLeave);
+    return () => {
+      node.removeEventListener('pointermove', onMove);
+      node.removeEventListener('pointerleave', onLeave);
+    };
+  }, []);
+
+  const visible = side !== null && linkable.has(nodeId) && !linkSourceId;
+  return (
+    <>
+      <span ref={anchor} hidden />
+      {visible && (
+        <button
+          type="button"
+          title="Link to…"
+          aria-label="Link to another resource"
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation();
+            startLink(nodeId);
+          }}
+          className={cx(
+            'netsim-plus nodrag nopan absolute z-20 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-sky-500 text-white shadow-[0_0_0_2.5px_#fff,0_4px_12px_-2px_rgba(14,165,233,0.55)] transition-colors hover:bg-sky-600',
+            PLUS_POSITION[side]
+          )}
+        >
+          <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={3.2} strokeLinecap="round" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </button>
+      )}
+    </>
+  );
+}
+
+/** How a node looks while another node is choosing what to link to. */
+function useLinkState(id: string): 'source' | 'target' | 'dim' | null {
+  const { linkSourceId, linkTargetIds } = useSim();
+  if (!linkSourceId) return null;
+  if (id === linkSourceId) return 'source';
+  return linkTargetIds.has(id) ? 'target' : 'dim';
 }
 
 const toolIcon = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, className: 'h-[15px] w-[15px]', 'aria-hidden': true };
 
-/**
- * Floating actions above a hovered or selected node. The link button is a React Flow
- * source handle, so dragging it draws a connection.
- */
+/** Floating actions above the selected node: rename, color and delete. */
 function NodeToolbar({ nodeId, color, align = 'center' }: { nodeId: string; color?: ColorId; align?: 'center' | 'left' }) {
   const { startRename, removeNode, setColor } = useSim();
   const [palette, setPalette] = useState(false);
   const button = 'flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800';
   return (
     <div
-      className={cx('netsim-toolbar nodrag nopan absolute bottom-full z-10 pb-2', align === 'center' ? 'left-1/2 -translate-x-1/2' : 'left-3')}
+      className={cx('netsim-toolbar nodrag nopan absolute bottom-full z-10 pb-4', align === 'center' ? 'left-1/2 -translate-x-1/2' : 'left-3')}
       onMouseLeave={() => setPalette(false)}
       onDoubleClick={(event) => event.stopPropagation()}
     >
       <div className="flex items-center gap-0.5 rounded-xl border border-slate-200/80 bg-white/95 p-0.5 shadow-[0_6px_20px_-8px_rgba(15,23,42,0.35)] backdrop-blur">
-        <Handle type="source" position={Position.Top} className={cx('netsim-link', button)} title="Drag to another resource to connect">
-          <svg {...toolIcon}>
-            <path d="M10 14a4 4 0 005.66 0l3-3a4 4 0 00-5.66-5.66l-1 1" />
-            <path d="M14 10a4 4 0 00-5.66 0l-3 3a4 4 0 005.66 5.66l1-1" />
-          </svg>
-        </Handle>
-        <span className="mx-0.5 h-4 w-px bg-slate-200" />
         <button type="button" title="Rename (F2)" aria-label="Rename" className={button} onClick={() => startRename(nodeId)}>
           <svg {...toolIcon}>
             <path d="M4 20h4L19 9a2.8 2.8 0 00-4-4L4 16v4z" />
@@ -156,6 +224,7 @@ export const VnetNode = memo(function VnetNode({ id, data, selected }: NodeProps
   const vnet = data as unknown as VnetData;
   const color = colorOf(vnet.color ?? 'sky');
   const { issueLevels } = useSim();
+  const link = useLinkState(id);
   const issue = issueLevels.get(id);
   return (
     <>
@@ -168,7 +237,12 @@ export const VnetNode = memo(function VnetNode({ id, data, selected }: NodeProps
         lineClassName="netsim-resize-line"
       />
       <div
-        className={cx('relative h-full w-full rounded-[26px] border-[1.5px] transition-shadow', selected && 'shadow-[0_0_0_4px_rgba(14,165,233,0.12)]')}
+        className={cx(
+          'relative h-full w-full rounded-[26px] border-[1.5px] transition-[box-shadow,opacity]',
+          selected && 'shadow-[0_0_0_4px_rgba(14,165,233,0.12)]',
+          link === 'target' && 'netsim-candidate',
+          link === 'dim' && 'opacity-40'
+        )}
         style={{ background: color.fill, borderColor: `${color.accent}66` }}
       >
         <div className="flex items-center gap-2.5 px-4 pt-3.5">
@@ -190,7 +264,8 @@ export const VnetNode = memo(function VnetNode({ id, data, selected }: NodeProps
             </div>
           </div>
         </div>
-        <DropTarget nodeId={id} rounded="rounded-[26px]" />
+        <Anchors />
+        <LinkButton nodeId={id} />
         <NodeToolbar nodeId={id} color={vnet.color} align="left" />
       </div>
     </>
@@ -208,6 +283,7 @@ export const SubnetNode = memo(function SubnetNode({ id, data, selected }: NodeP
   const { attachments, issueLevels, removeEdge } = useSim();
   const attached = attachments.get(id) ?? [];
   const issue = issueLevels.get(id);
+  const link = useLinkState(id);
   const color = subnet.color && subnet.color !== 'none' ? colorOf(subnet.color) : null;
   const background = color?.fill ?? SPECIAL_SUBNET_TINT[subnet.name.toLowerCase()] ?? '#ffffff';
   return (
@@ -222,8 +298,10 @@ export const SubnetNode = memo(function SubnetNode({ id, data, selected }: NodeP
       />
       <div
         className={cx(
-          'relative h-full w-full rounded-[18px] border bg-white/90 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-shadow',
-          selected ? 'border-sky-300 shadow-[0_0_0_4px_rgba(14,165,233,0.12)]' : 'border-slate-200'
+          'relative h-full w-full rounded-[18px] border bg-white/90 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-[box-shadow,opacity]',
+          selected ? 'border-sky-300 shadow-[0_0_0_4px_rgba(14,165,233,0.12)]' : 'border-slate-200',
+          link === 'target' && 'netsim-candidate',
+          link === 'dim' && 'opacity-40'
         )}
         style={{ background, borderColor: color && !selected ? `${color.accent}80` : undefined }}
       >
@@ -264,7 +342,8 @@ export const SubnetNode = memo(function SubnetNode({ id, data, selected }: NodeP
             </div>
           )}
         </div>
-        <DropTarget nodeId={id} rounded="rounded-[18px]" />
+        <Anchors />
+        <LinkButton nodeId={id} />
         <NodeToolbar nodeId={id} color={subnet.color} align="left" />
       </div>
     </>
@@ -275,8 +354,16 @@ export const SubnetNode = memo(function SubnetNode({ id, data, selected }: NodeP
 /* Resources                                                          */
 /* ------------------------------------------------------------------ */
 
-function subtitle(kind: ResourceKind, data: Record<string, unknown>): string {
+function subtitle(kind: ResourceKind, data: Record<string, unknown>, internal: boolean): string {
   switch (kind) {
+    case 'routeServer':
+      return 'ASN 65515';
+    case 'privateDnsZone':
+      return String(data.zoneName ?? '');
+    case 'vwanHub':
+      return `${String(data.addressPrefix ?? '')}${data.secured ? ' · secured' : ''}`;
+    case 'loadBalancer':
+      return internal ? `${String(data.privateIp ?? '')} · internal` : `${String(data.publicFrontendIp ?? '')} · public`;
     case 'nsg': {
       const count = (data as unknown as NsgData).rules.length;
       return `${count} rule${count === 1 ? '' : 's'}`;
@@ -296,23 +383,29 @@ function subtitle(kind: ResourceKind, data: Record<string, unknown>): string {
   }
 }
 
-export const ResourceNode = memo(function ResourceNode({ id, type, data, selected }: NodeProps<FlowNode>) {
+export const ResourceNode = memo(function ResourceNode({ id, type, data, selected, parentId }: NodeProps<FlowNode>) {
   const kind = type as ResourceKind;
   const named = data as unknown as DataByKind['vm'] & { color?: ColorId };
   const { traceMarks, issueLevels } = useSim();
   const mark = traceMarks.get(id);
   const issue = issueLevels.get(id);
+  const link = useLinkState(id);
   const color = named.color && named.color !== 'none' ? colorOf(named.color) : null;
-  const hasPublicIp = 'publicIp' in named && named.publicIp && kind !== 'firewall';
+  const hasPublicIp =
+    (kind === 'loadBalancer' && !parentId) ||
+    (kind === 'appGateway' && Boolean(data.publicFrontend)) ||
+    ('publicIp' in named && named.publicIp && kind !== 'firewall');
 
   return (
-    <div className="group relative flex w-[104px] flex-col items-center pt-1">
+    <div className={cx('group relative flex w-[104px] flex-col items-center pt-1 transition-opacity', link === 'dim' && 'opacity-35')}>
       <NodeToolbar nodeId={id} color={named.color} />
       <div
         className={cx(
           'relative flex h-[58px] w-[58px] items-center justify-center rounded-[18px] border bg-white transition-all duration-200',
           'shadow-[0_1px_2px_rgba(15,23,42,0.06),0_6px_16px_-8px_rgba(15,23,42,0.18)] group-hover:-translate-y-0.5 group-hover:shadow-[0_2px_4px_rgba(15,23,42,0.06),0_12px_24px_-10px_rgba(15,23,42,0.25)]',
           selected ? 'border-sky-400 ring-4 ring-sky-100' : 'border-slate-200/90',
+          link === 'source' && 'border-sky-400 ring-4 ring-sky-100',
+          link === 'target' && 'netsim-candidate',
           markRing(mark)
         )}
         style={color && !selected ? { borderColor: color.accent, background: color.fill } : undefined}
@@ -329,11 +422,12 @@ export const ResourceNode = memo(function ResourceNode({ id, type, data, selecte
             {mark === 'source' ? 'From' : 'To'}
           </span>
         )}
-        <DropTarget nodeId={id} rounded="rounded-[18px]" tall />
+        <Anchors />
+        <LinkButton nodeId={id} />
       </div>
       <div className="mt-1.5 w-full px-0.5 text-center leading-tight">
         <InlineName id={id} name={named.name} className="block text-[12px] font-semibold text-slate-700" />
-        <span className="block truncate text-[10.5px] tabular-nums text-slate-400">{subtitle(kind, data)}</span>
+        <span className="block truncate text-[10.5px] tabular-nums text-slate-400">{subtitle(kind, data, Boolean(parentId))}</span>
       </div>
     </div>
   );
@@ -349,6 +443,11 @@ export const NODE_TYPES = {
   erGateway: ResourceNode,
   bastion: ResourceNode,
   privateEndpoint: ResourceNode,
+  loadBalancer: ResourceNode,
+  appGateway: ResourceNode,
+  routeServer: ResourceNode,
+  privateDnsZone: ResourceNode,
+  vwanHub: ResourceNode,
   nsg: ResourceNode,
   routeTable: ResourceNode,
   natGateway: ResourceNode,

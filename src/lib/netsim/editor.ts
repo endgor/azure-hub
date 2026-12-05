@@ -30,6 +30,7 @@ export const SPECIAL_SUBNET_PREFIX: Record<string, number> = {
   AzureFirewallSubnet: 26,
   GatewaySubnet: 27,
   AzureBastionSubnet: 26,
+  RouteServerSubnet: 26,
 };
 
 /** Finds the first free block of `/prefix` inside the VNet's address spaces. */

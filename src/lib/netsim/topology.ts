@@ -3,6 +3,8 @@ import type {
   Design,
   DesignNode,
   FirewallRule,
+  LbRule,
+  Listener,
   NsgRule,
   PeeringData,
   ResourceKind,
@@ -22,6 +24,44 @@ export interface TVnet {
   peerings: TPeering[];
   /** Gateways living in this VNet's GatewaySubnet (or anywhere in it). */
   gatewayIds: string[];
+  routeServerId?: string;
+  /** Virtual WAN hub this VNet is connected to. */
+  hubId?: string;
+  dnsLinks: { zoneId: string; autoRegistration: boolean }[];
+}
+
+export interface TRouteServer {
+  id: string;
+  name: string;
+  vnetId?: string;
+  subnetId?: string;
+  branchToBranch: boolean;
+  /** BGP-peered NVAs. */
+  peerIds: string[];
+}
+
+export interface TDnsZone {
+  id: string;
+  name: string;
+  zoneName: string;
+  records: { name: string; ip: number | null }[];
+  fallbackToInternet: boolean;
+  links: { vnetId: string; autoRegistration: boolean }[];
+  /** Private endpoints that register their A record through a zone group. */
+  endpointIds: string[];
+}
+
+export interface THub {
+  id: string;
+  name: string;
+  prefix: Cidr | null;
+  secured: boolean;
+  firewallRules: FirewallRule[];
+  privateIntent: boolean;
+  internetIntent: boolean;
+  branchToBranch: boolean;
+  vnetIds: string[];
+  siteIds: string[];
 }
 
 export interface TPeering {
@@ -65,6 +105,20 @@ export interface TEndpoint {
   prefixes: Cidr[];
   /** Gateways only: connected on-prem site ids. On-prem only: connected gateway ids. */
   connections: string[];
+  /** Load balancers and application gateways: backend pool members. */
+  backendIds: string[];
+  lbRules?: LbRule[];
+  listeners?: Listener[];
+  backendPort?: number;
+  /** Public load balancer that gives this backend outbound SNAT (outbound rule). */
+  outboundLbId?: string;
+  /** NVA BGP settings. */
+  bgpAsn?: number;
+  bgpPrefixes: Cidr[];
+  /** Private endpoint public FQDN. */
+  fqdn?: string;
+  /** On-premises sites: Virtual WAN hubs they connect to. */
+  hubIds: string[];
 }
 
 export interface TNsg {
@@ -87,6 +141,9 @@ export interface Topology {
   nsgs: Map<string, TNsg>;
   routeTables: Map<string, TRouteTable>;
   natGateways: Map<string, { id: string; name: string }>;
+  routeServers: Map<string, TRouteServer>;
+  dnsZones: Map<string, TDnsZone>;
+  hubs: Map<string, THub>;
   nodesById: Map<string, DesignNode>;
 }
 
@@ -102,6 +159,9 @@ export function buildTopology(design: Design): Topology {
     nsgs: new Map(),
     routeTables: new Map(),
     natGateways: new Map(),
+    routeServers: new Map(),
+    dnsZones: new Map(),
+    hubs: new Map(),
     nodesById,
   };
 
@@ -116,6 +176,36 @@ export function buildTopology(design: Design): Topology {
           subnetIds: [],
           peerings: [],
           gatewayIds: [],
+          dnsLinks: [],
+        });
+        break;
+      }
+      case 'privateDnsZone': {
+        const data = node.data as DesignNode<'privateDnsZone'>['data'];
+        topo.dnsZones.set(node.id, {
+          id: node.id,
+          name: data.name,
+          zoneName: data.zoneName.trim().toLowerCase().replace(/\.$/, ''),
+          records: data.records.map((record) => ({ name: record.name.trim().toLowerCase(), ip: parseIp(record.ip) })),
+          fallbackToInternet: data.fallbackToInternet,
+          links: [],
+          endpointIds: [],
+        });
+        break;
+      }
+      case 'vwanHub': {
+        const data = node.data as DesignNode<'vwanHub'>['data'];
+        topo.hubs.set(node.id, {
+          id: node.id,
+          name: data.name,
+          prefix: parseCidr(data.addressPrefix),
+          secured: data.secured,
+          firewallRules: data.firewallRules,
+          privateIntent: data.secured && data.privateIntent,
+          internetIntent: data.secured && data.internetIntent,
+          branchToBranch: data.branchToBranch,
+          vnetIds: [],
+          siteIds: [],
         });
         break;
       }
@@ -170,6 +260,9 @@ export function buildTopology(design: Design): Topology {
       networkPolicies: true,
       prefixes: [] as Cidr[],
       connections: [] as string[],
+      backendIds: [] as string[],
+      bgpPrefixes: [] as Cidr[],
+      hubIds: [] as string[],
     };
     let endpoint: TEndpoint | null = null;
     switch (node.type) {
@@ -198,6 +291,8 @@ export function buildTopology(design: Design): Topology {
           publicIp: data.publicIp,
           forwards: data.ipForwarding,
           stateful: data.stateful,
+          bgpAsn: data.bgpAsn,
+          bgpPrefixes: cidrs(data.bgpPrefixes ?? []),
         };
         break;
       }
@@ -210,7 +305,35 @@ export function buildTopology(design: Design): Topology {
       }
       case 'privateEndpoint': {
         const data = node.data as DesignNode<'privateEndpoint'>['data'];
-        endpoint = { ...base, ip: parseIp(data.privateIp), networkPolicies: data.networkPolicies };
+        endpoint = {
+          ...base,
+          ip: parseIp(data.privateIp),
+          networkPolicies: data.networkPolicies,
+          fqdn: data.fqdn?.trim().toLowerCase().replace(/\.$/, '') || undefined,
+        };
+        break;
+      }
+      case 'loadBalancer': {
+        const data = node.data as DesignNode<'loadBalancer'>['data'];
+        const internal = Boolean(node.parentId);
+        endpoint = {
+          ...base,
+          ip: parseIp(internal ? data.privateIp : data.publicFrontendIp),
+          publicIp: !internal,
+          lbRules: data.rules,
+          outboundLbId: undefined,
+        };
+        break;
+      }
+      case 'appGateway': {
+        const data = node.data as DesignNode<'appGateway'>['data'];
+        endpoint = {
+          ...base,
+          ip: parseIp(data.privateIp),
+          publicIp: data.publicFrontend,
+          listeners: data.listeners,
+          backendPort: data.backendPort,
+        };
         break;
       }
       case 'onPremises': {
@@ -239,7 +362,60 @@ export function buildTopology(design: Design): Topology {
     topo.endpoints.set(endpoint.id, endpoint);
   }
 
+  for (const node of design.nodes) {
+    if (node.type !== 'routeServer') continue;
+    const subnet = node.parentId ? topo.subnets.get(node.parentId) : undefined;
+    topo.routeServers.set(node.id, {
+      id: node.id,
+      name: node.data.name,
+      vnetId: subnet?.vnetId,
+      subnetId: subnet?.id,
+      branchToBranch: (node.data as DesignNode<'routeServer'>['data']).branchToBranch,
+      peerIds: [],
+    });
+    const vnet = subnet ? topo.vnets.get(subnet.vnetId) : undefined;
+    if (vnet && !vnet.routeServerId) vnet.routeServerId = node.id;
+  }
+
   for (const edge of design.edges) {
+    if (edge.type === 'bgp') {
+      const rs = topo.routeServers.get(edge.source);
+      if (rs && topo.endpoints.has(edge.target)) rs.peerIds.push(edge.target);
+      continue;
+    }
+    if (edge.type === 'dnsLink') {
+      const zone = topo.dnsZones.get(edge.source);
+      const vnet = topo.vnets.get(edge.target);
+      if (zone && vnet) {
+        const autoRegistration = Boolean((edge.data as { autoRegistration?: boolean }).autoRegistration);
+        zone.links.push({ vnetId: vnet.id, autoRegistration });
+        vnet.dnsLinks.push({ zoneId: zone.id, autoRegistration });
+      }
+      continue;
+    }
+    if (edge.type === 'zoneGroup') {
+      const zone = topo.dnsZones.get(edge.source);
+      if (zone && topo.endpoints.has(edge.target)) zone.endpointIds.push(edge.target);
+      continue;
+    }
+    if (edge.type === 'hubConnection') {
+      const hub = topo.hubs.get(edge.source);
+      const vnet = topo.vnets.get(edge.target);
+      if (hub && vnet && !vnet.hubId) {
+        hub.vnetIds.push(vnet.id);
+        vnet.hubId = hub.id;
+      }
+      continue;
+    }
+    if (edge.type === 'hubSite') {
+      const hub = topo.hubs.get(edge.source);
+      const site = topo.endpoints.get(edge.target);
+      if (hub && site) {
+        hub.siteIds.push(site.id);
+        site.hubIds.push(hub.id);
+      }
+      continue;
+    }
     if (edge.type === 'peering') {
       const a = topo.vnets.get(edge.source);
       const b = topo.vnets.get(edge.target);
@@ -266,6 +442,10 @@ export function buildTopology(design: Design): Topology {
       if (!gateway || !site) continue;
       gateway.connections.push(site.id);
       site.connections.push(gateway.id);
+    } else if (edge.type === 'backend') {
+      const frontend = topo.endpoints.get(edge.source);
+      const member = topo.endpoints.get(edge.target);
+      if (frontend && member && !frontend.backendIds.includes(member.id)) frontend.backendIds.push(member.id);
     } else if (edge.type === 'association') {
       const target = edge.target;
       const subnet = topo.subnets.get(target);
@@ -281,7 +461,21 @@ export function buildTopology(design: Design): Topology {
     }
   }
 
+  for (const node of design.nodes) {
+    if (node.type !== 'loadBalancer' || node.parentId) continue;
+    if (!(node.data as DesignNode<'loadBalancer'>['data']).outboundSnat) continue;
+    for (const id of topo.endpoints.get(node.id)?.backendIds ?? []) {
+      const member = topo.endpoints.get(id);
+      if (member && !member.outboundLbId) member.outboundLbId = node.id;
+    }
+  }
+
   return topo;
+}
+
+/** Finds any endpoint (including public frontends outside a VNet) that owns `ip`. */
+export function findAnyEndpointByIp(topo: Topology, ip: number): TEndpoint | undefined {
+  return findEndpointByIp(topo, ip) ?? [...topo.endpoints.values()].find((e) => e.ip === ip && !e.vnetId && e.kind === 'loadBalancer');
 }
 
 /** Finds the endpoint inside Azure that owns `ip` within the given VNets. */
