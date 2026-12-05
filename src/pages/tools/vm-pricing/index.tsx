@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { GetStaticProps } from 'next';
 import Layout from '@/components/Layout';
+import { vmPricingTour } from '@/components/tour/tours';
 import ErrorBox from '@/components/shared/ErrorBox';
 import LoadingSpinner from '@/components/shared/LoadingSpinner';
 import LastUpdated from '@/components/shared/LastUpdated';
@@ -186,6 +187,7 @@ export default function VmPricing({
 
   return (
     <Layout
+      tour={vmPricingTour}
       title="Azure VM Pricing Comparison - Up to Date Retail Prices"
       description="Look up and compare Azure virtual machine prices by region, vCPU, and memory. Pay-as-you-go, spot, reserved instance and savings plan rates in 40+ currencies, straight from the Azure Retail Prices API."
       keywords={[
@@ -291,6 +293,11 @@ export default function VmPricing({
                   {getPriceModeLabel(priceMode)} · {currency}
                   {isLoadingPrices && <span className="ml-2 italic">updating...</span>}
                 </p>
+                {selectedSkus.length === 0 && (
+                  <p className="order-last w-full text-xs text-slate-500 dark:text-slate-400 sm:order-none sm:ml-auto sm:w-auto">
+                    Tick 2–{MAX_COMPARISON} sizes to compare them side by side.
+                  </p>
+                )}
                 <ExportMenu options={exportOptions} itemCount={filteredRows.length} isExporting={isExporting} />
               </div>
 

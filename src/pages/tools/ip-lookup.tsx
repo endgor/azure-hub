@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 import Layout from '@/components/Layout';
+import { ipLookupTour } from '@/components/tour/tours';
 import LookupForm from '@/components/LookupForm';
 import RecentChangesCard from '@/components/RecentChangesCard';
 import IpLookupResults from '@/components/IpLookupResults';
@@ -140,6 +141,7 @@ export default function IpLookupPage() {
 
   return (
     <Layout
+      tour={ipLookupTour}
       title="Azure IP Lookup - Verify IP Addresses & Service Tags"
       description="Check if an IP address, CIDR range, or hostname belongs to Microsoft Azure. Search across all public, government, and China cloud regions with service tag filtering."
       keywords={[
@@ -176,14 +178,16 @@ export default function IpLookupPage() {
         </div>
 
 
-        <LookupForm
-          initialValue={initialQuery}
-          initialRegion={initialRegion}
-          initialService={initialService}
-          variant="full-width"
-        />
+        <div data-tour="ip-lookup-search">
+          <LookupForm
+            initialValue={initialQuery}
+            initialRegion={initialRegion}
+            initialService={initialService}
+            variant="full-width"
+          />
+        </div>
 
-        <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="space-y-6">
             {isLoading && (
               <div className="surface flex flex-col items-center gap-4 p-8">
@@ -259,7 +263,7 @@ export default function IpLookupPage() {
             )}
           </div>
 
-          <aside>
+          <aside data-tour="ip-lookup-changes">
             <RecentChangesCard />
           </aside>
         </div>

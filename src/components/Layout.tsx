@@ -9,6 +9,9 @@ import { Sidebar, type NavSection } from './layout/Sidebar';
 import { ICONS } from './layout/icons';
 import { ThemeToggle } from './layout/ThemeToggle';
 import { LogoMark } from './layout/LogoMark';
+import { Compass } from 'lucide-react';
+import PageTour, { type TourConfig } from './tour/PageTour';
+import { shouldAutoStartTour } from './tour/tourStorage';
 
 interface BreadcrumbItem {
   name: string;
@@ -42,6 +45,8 @@ interface LayoutProps {
   toolSchema?: ToolSchema;
   articleSchema?: ArticleSchema;
   canonicalUrl?: string; // Allow pages to override canonical URL for dynamic routes
+  /** Optional guided tour; auto-starts on the first visit and can be replayed from the top bar. */
+  tour?: TourConfig;
   children: ReactNode;
 }
 
@@ -143,6 +148,7 @@ export default function Layout({
   toolSchema,
   articleSchema,
   canonicalUrl,
+  tour,
   children
 }: LayoutProps) {
   const router = useRouter();
@@ -174,6 +180,35 @@ export default function Layout({
       metaThemeColor.setAttribute('content', themeColor);
     }
   }, [isDarkMode]);
+
+  const [isTourOpen, setIsTourOpen] = useState(false);
+  const tourId = tour?.id;
+
+  // Auto-start the page tour on the first visit, once the page has had a moment to render.
+  useEffect(() => {
+    setIsTourOpen(false);
+    if (!tourId || !shouldAutoStartTour(tourId)) return;
+    const timer = window.setTimeout(() => setIsTourOpen(true), 700);
+    return () => window.clearTimeout(timer);
+  }, [tourId]);
+
+  const closeTour = useCallback(() => setIsTourOpen(false), []);
+
+  const tourButton = tour ? (
+    <button
+      type="button"
+      data-tour="tour-replay"
+      onClick={() => {
+        setIsMobileMenuOpen(false);
+        setIsTourOpen(true);
+      }}
+      aria-label="Take a tour of this page"
+      title="Take a tour of this page"
+      className="press flex h-9 w-9 items-center justify-center rounded-full text-slate-400 hover:bg-slate-900/[0.05] hover:text-slate-700 dark:text-slate-500 dark:hover:bg-white/[0.06] dark:hover:text-slate-200"
+    >
+      <Compass aria-hidden="true" strokeWidth={1.9} className="h-5 w-5" />
+    </button>
+  ) : null;
 
   // Close mobile menu when route changes
   useEffect(() => {
@@ -342,6 +377,7 @@ export default function Layout({
             {/* Desktop top-right utility bar */}
             <div className="hidden md:flex items-center justify-end px-6 pt-4">
               <div className="flex items-center gap-0.5 rounded-full bg-[var(--surface-bg)] p-1 shadow-soft-sm">
+              {tourButton}
               <Link
                 href="https://github.com/endgor/azure-hub"
                 target="_blank"
@@ -369,6 +405,7 @@ export default function Layout({
                 className="press flex h-10 w-10 items-center justify-center rounded-full surface-well text-slate-500 hover:text-slate-700 dark:text-slate-200 dark:hover:text-slate-100"
                 onClick={() => setIsMobileMenuOpen(true)}
                 aria-label="Open navigation menu"
+                data-tour="sidebar-nav"
               >
                 <svg
                   viewBox="0 0 24 24"
@@ -388,12 +425,13 @@ export default function Layout({
                 </span>
               </Link>
               <div className="ml-auto flex items-center gap-0.5 sm:gap-2">
+                {tourButton}
                 <Link
                   href="https://github.com/endgor/azure-hub"
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="GitHub repository"
-                  className="group inline-flex"
+                  className={`group ${tour ? 'hidden min-[360px]:inline-flex' : 'inline-flex'}`}
                 >
                   <span className="press flex h-9 w-9 items-center justify-center rounded-full text-slate-400 hover:bg-slate-900/[0.05] hover:text-slate-700 dark:text-slate-500 dark:hover:bg-white/[0.06] dark:hover:text-slate-200">
                     {ICONS.github(false)}
@@ -414,6 +452,8 @@ export default function Layout({
           </div>
         </div>
       </div>
+
+      {tour && <PageTour tour={tour} open={isTourOpen} onClose={closeTour} />}
     </>
   );
 }

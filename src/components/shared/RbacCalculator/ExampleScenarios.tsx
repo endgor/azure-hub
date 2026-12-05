@@ -7,7 +7,7 @@ interface ExampleScenariosProps {
 
 export default function ExampleScenarios({ config, onLoadExample }: ExampleScenariosProps) {
   return (
-    <section className="space-y-4">
+    <section data-tour="rbac-examples" className="space-y-4">
       <div>
         <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
           Example Scenarios

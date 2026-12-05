@@ -356,7 +356,7 @@ export default function VmFilterPanel({
   }, [currency, filters, toggleListValue, updateFilter]);
 
   return (
-    <div className="space-y-3 p-4">
+    <div data-tour="vm-filters" className="space-y-3 p-4">
       <div className="flex flex-wrap items-center gap-3">
         <SearchInput
           placeholder="Search a VM size, e.g. D4s_v5 or Easv6..."

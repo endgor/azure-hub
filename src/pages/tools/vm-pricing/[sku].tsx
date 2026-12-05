@@ -5,6 +5,8 @@ import Layout from '@/components/Layout';
 import Select, { type SelectOption } from '@/components/shared/Select';
 import LastUpdated from '@/components/shared/LastUpdated';
 import Tooltip from '@/components/Tooltip';
+import { Check, ChevronLeft, X } from 'lucide-react';
+import { PricingModelChart, RegionPriceChart, type RankedRegion } from '@/components/vmPricing/VmSkuCharts';
 import HoursPerMonthField from '@/components/vmPricing/HoursPerMonthField';
 import { useHoursPerMonth } from '@/hooks/vmPricing/useHoursPerMonth';
 import { useLocalStorageState } from '@/hooks/useLocalStorageState';
@@ -13,7 +15,6 @@ import {
   formatHourly,
   formatMonthly,
   formatNumber,
-  formatPercent,
   getCurrencyLabel,
   getPriceModeLabel,
   resolvePrice
@@ -27,7 +28,6 @@ import {
   type VmRegionPrice
 } from '@/lib/vmPricing/serverVmPricing';
 import type { VmCurrency, VmCurrencyRate, VmOperatingSystem, VmPriceMode, VmSkuSpec } from '@/types/vmPricing';
-import { tableBody, tableClass, tableHeadCellCompact, tableHeadRow, tableShell } from '@/components/shared/tableStyles';
 
 interface VmSkuDetailProps {
   spec: VmSkuSpec;
@@ -57,7 +57,7 @@ function Segmented<T extends string>({
     <div
       role="group"
       aria-label={ariaLabel}
-      className="inline-flex rounded-xl border border-slate-300 bg-slate-100 p-0.5 dark:border-slate-600 dark:bg-slate-800"
+      className="inline-flex rounded-full border border-slate-900/[0.08] bg-slate-900/[0.04] p-1 dark:border-white/[0.1] dark:bg-white/[0.06]"
     >
       {options.map((option) => (
         <button
@@ -65,9 +65,9 @@ function Segmented<T extends string>({
           type="button"
           onClick={() => onChange(option.value)}
           aria-pressed={value === option.value}
-          className={`rounded-[10px] px-3 py-1.5 text-xs font-medium transition ${
+          className={`press rounded-full px-3.5 py-1.5 text-xs font-semibold ${
             value === option.value
-              ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-600 dark:text-white'
+              ? 'bg-[var(--surface-bg)] text-slate-900 shadow-soft-sm dark:text-white'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
           }`}
         >
@@ -78,26 +78,33 @@ function Segmented<T extends string>({
   );
 }
 
-function SpecCard({ label, value, hint }: { label: string; value: string; hint?: string }) {
+function SpecItem({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900">
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{label}</p>
-      <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">{value}</p>
-      {hint && <p className="text-[11px] text-slate-500 dark:text-slate-400">{hint}</p>}
+    <div className="min-w-0">
+      <dt className="text-xs font-medium text-slate-600 dark:text-slate-300">{label}</dt>
+      <dd className="mt-0.5 text-lg font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-100">{value}</dd>
+      {hint && <dd className="text-[11px] text-slate-600 dark:text-slate-300">{hint}</dd>}
     </div>
   );
 }
 
-function CapabilityPill({ label, enabled }: { label: string; enabled: boolean }) {
+function CapabilityChip({ label, enabled }: { label: string; enabled: boolean }) {
   return (
     <span
-      className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
+      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
         enabled
-          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
-          : 'bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500'
+          ? 'bg-emerald-500/[0.1] text-emerald-800 dark:bg-emerald-400/[0.14] dark:text-emerald-300'
+          : 'bg-slate-900/[0.04] text-slate-500 line-through decoration-slate-400/60 dark:bg-white/[0.05] dark:text-slate-400'
       }`}
+      title={enabled ? `${label}: supported` : `${label}: not supported`}
     >
+      {enabled ? (
+        <Check aria-hidden="true" strokeWidth={2.5} className="h-3.5 w-3.5" />
+      ) : (
+        <X aria-hidden="true" strokeWidth={2.5} className="h-3.5 w-3.5" />
+      )}
       {label}
+      <span className="sr-only">{enabled ? '(supported)' : '(not supported)'}</span>
     </span>
   );
 }
@@ -139,7 +146,6 @@ export default function VmSkuDetail({
   }, [regionPrices, os, priceMode]);
 
   const cheapest = ranked[0] ?? null;
-  const dearest = ranked[ranked.length - 1] ?? null;
 
   /** Pinned to the cheapest pay-as-you-go region so the model controls cannot move it. */
   const modelTableRegion = useMemo(() => {
@@ -151,7 +157,6 @@ export default function VmSkuDetail({
     return byPayg[0]?.entry ?? regionPrices[0] ?? null;
   }, [regionPrices]);
 
-  const visibleRegions = showAllRegions ? ranked : ranked.slice(0, 15);
 
   const vcpus = spec.vcpusAvailable ?? spec.vcpus;
   const isConstrained = spec.vcpusAvailable !== null && spec.vcpus !== null && spec.vcpusAvailable < spec.vcpus;
@@ -164,8 +169,6 @@ export default function VmSkuDetail({
     [currencies]
   );
 
-  const spreadFraction =
-    cheapest?.hourly && dearest?.hourly && cheapest.hourly > 0 ? dearest.hourly / cheapest.hourly - 1 : null;
 
   return (
     <Layout
@@ -181,21 +184,17 @@ export default function VmSkuDetail({
       ]}
     >
       <section className="space-y-6">
-        <div className="space-y-2">
+        <div className="space-y-3">
           <Link
             href="/tools/vm-pricing/"
-            className="inline-flex items-center gap-1 text-xs font-medium text-sky-600 transition hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300"
+            className="press inline-flex items-center gap-1 rounded-full bg-[#0071e3]/[0.08] px-3 py-1 text-xs font-semibold text-[#0060c8] hover:bg-[#0071e3]/[0.14] dark:bg-[#0A84FF]/[0.14] dark:text-[#5aa9ff]"
           >
-            <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-            </svg>
+            <ChevronLeft aria-hidden="true" strokeWidth={2.25} className="h-3.5 w-3.5" />
             All VM sizes
           </Link>
 
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100 md:text-2xl lg:text-3xl">
-              {spec.size}
-            </h1>
+            <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 md:text-4xl">{spec.size}</h1>
             {isConstrained && (
               <Tooltip
                 widthClass="w-64"
@@ -209,59 +208,94 @@ export default function VmSkuDetail({
                   </div>
                 }
               >
-                <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-medium text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">
+                <span className="rounded-full bg-violet-500/[0.12] px-2.5 py-0.5 text-[11px] font-semibold text-violet-700 dark:text-violet-300">
                   constrained
                 </span>
               </Tooltip>
             )}
             {spec.specSource === 'unknown' && (
-              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 dark:bg-slate-700 dark:text-slate-400">
+              <span className="rounded-full bg-slate-900/[0.05] px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-white/[0.07] dark:text-slate-300">
                 specs n/a
               </span>
             )}
           </div>
 
-          <p className="text-sm text-slate-600 dark:text-slate-300">
+          <p className="text-sm text-slate-700 dark:text-slate-200">
             {spec.series} series · {spec.category} · ARM name{' '}
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">{spec.sku}</code> · priced in{' '}
-            {ranked.length} region{ranked.length === 1 ? '' : 's'}
+            <code className="rounded-md bg-slate-900/[0.05] px-1.5 py-0.5 font-mono text-xs dark:bg-white/[0.07]">{spec.sku}</code>{' '}
+            · priced in {ranked.length} region{ranked.length === 1 ? '' : 's'}
           </p>
           <LastUpdated date={lastUpdated} />
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <SpecCard
-            label="vCPUs"
-            value={formatNumber(vcpus)}
-            hint={isConstrained ? `of ${spec.vcpus} physical` : spec.architecture ?? undefined}
-          />
-          <SpecCard label="Memory" value={spec.memoryGB === null ? '—' : `${formatNumber(spec.memoryGB)} GiB`} />
-          <SpecCard
-            label="Temp disk"
-            value={spec.tempDiskGB ? `${formatNumber(spec.tempDiskGB)} GiB` : 'None'}
-            hint={spec.tempDiskGB ? undefined : 'Bring your own data disk'}
-          />
-          <SpecCard label="GPUs" value={spec.gpuCount ? formatNumber(spec.gpuCount) : '—'} />
-          <SpecCard label="Max data disks" value={formatNumber(spec.maxDataDisks)} />
-          <SpecCard label="Max NICs" value={formatNumber(spec.maxNetworkInterfaces)} />
-          <SpecCard label="Architecture" value={spec.architecture ?? '—'} />
-          <SpecCard label="Workload type" value={spec.category} />
+        <div className="surface grid overflow-hidden lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+          <div className="relative flex flex-col justify-between gap-6 bg-emerald-500/[0.12] p-6 dark:bg-emerald-400/[0.12] md:p-8">
+            <div>
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                {os === 'windows' ? 'Windows' : 'Linux'} · {getPriceModeLabel(priceMode)}
+              </p>
+              {cheapest ? (
+                <>
+                  <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">From</p>
+                  <p className="text-5xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-white">
+                    {formatPrice(cheapest.hourly)}
+                  </p>
+                  <p className="mt-1 text-sm text-slate-700 dark:text-slate-200">
+                    per {display === 'hourly' ? 'hour' : `month (${hoursPerMonth} h)`} in{' '}
+                    <span className="font-semibold">{cheapest.displayName}</span>
+                  </p>
+                </>
+              ) : (
+                <p className="mt-2 text-sm text-slate-700 dark:text-slate-200">No price listed for this combination.</p>
+              )}
+            </div>
+            {cheapest && (
+              <p className="text-sm text-slate-700 dark:text-slate-200">
+                {display === 'hourly' ? (
+                  <>
+                    About <span className="font-semibold">{formatMonthly(cheapest.hourly, currency, hoursPerMonth, currencyRate)}</span> a month at {hoursPerMonth} hours
+                  </>
+                ) : (
+                  <>
+                    <span className="font-semibold">{formatHourly(cheapest.hourly, currency, currencyRate)}</span> per hour
+                  </>
+                )}
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-6 p-6 md:p-8">
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
+              <SpecItem
+                label="vCPUs"
+                value={formatNumber(vcpus)}
+                hint={isConstrained ? `of ${spec.vcpus} physical` : undefined}
+              />
+              <SpecItem label="Memory" value={spec.memoryGB === null ? '—' : `${formatNumber(spec.memoryGB)} GiB`} />
+              <SpecItem label="Temp disk" value={spec.tempDiskGB ? `${formatNumber(spec.tempDiskGB)} GiB` : 'None'} />
+              <SpecItem label="GPUs" value={spec.gpuCount ? formatNumber(spec.gpuCount) : '—'} />
+              <SpecItem label="Max data disks" value={formatNumber(spec.maxDataDisks)} />
+              <SpecItem label="Max NICs" value={formatNumber(spec.maxNetworkInterfaces)} />
+              <SpecItem label="Architecture" value={spec.architecture ?? '—'} />
+              <SpecItem label="Workload" value={spec.category} />
+            </dl>
+
+            {spec.specSource !== 'unknown' && (
+              <div className="flex flex-wrap gap-1.5">
+                <CapabilityChip label="Premium SSD" enabled={spec.premiumIO} />
+                <CapabilityChip label="Accelerated networking" enabled={spec.acceleratedNetworking} />
+                <CapabilityChip label="Ephemeral OS disk" enabled={spec.ephemeralOSDisk} />
+                <CapabilityChip label="Encryption at host" enabled={spec.encryptionAtHost} />
+                <CapabilityChip label="Trusted launch" enabled={spec.trustedLaunch} />
+                <CapabilityChip label="RDMA" enabled={spec.rdma} />
+                <CapabilityChip label="Confidential computing" enabled={spec.confidentialComputing} />
+                <CapabilityChip label="Hibernation" enabled={spec.hibernation} />
+              </div>
+            )}
+          </div>
         </div>
 
-        {spec.specSource !== 'unknown' && (
-          <div className="flex flex-wrap gap-2">
-            <CapabilityPill label="Premium SSD" enabled={spec.premiumIO} />
-            <CapabilityPill label="Accelerated networking" enabled={spec.acceleratedNetworking} />
-            <CapabilityPill label="RDMA" enabled={spec.rdma} />
-            <CapabilityPill label="Ephemeral OS disk" enabled={spec.ephemeralOSDisk} />
-            <CapabilityPill label="Encryption at host" enabled={spec.encryptionAtHost} />
-            <CapabilityPill label="Trusted launch" enabled={spec.trustedLaunch} />
-            <CapabilityPill label="Confidential computing" enabled={spec.confidentialComputing} />
-            <CapabilityPill label="Hibernation" enabled={spec.hibernation} />
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-end gap-x-5 gap-y-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-end gap-x-5 gap-y-4 surface p-4 md:px-6">
           <div className="min-w-[12rem] flex-1 space-y-1.5">
             <span className={labelClass}>Pricing model</span>
             <Select
@@ -319,200 +353,46 @@ export default function VmSkuDetail({
         </div>
 
         {ranked.length === 0 ? (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-700 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-200">
+          <div className="rounded-3xl bg-amber-50 p-5 text-sm text-amber-800 dark:bg-amber-400/10 dark:text-amber-200">
             Azure lists no {os === 'windows' ? 'Windows' : 'Linux'} {getPriceModeLabel(priceMode).toLowerCase()} price
             for {spec.size}. Try another pricing model or operating system.
           </div>
         ) : (
-          <>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 dark:border-emerald-500/30 dark:bg-emerald-500/5">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
-                  Cheapest region
-                </p>
-                <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-slate-100">
-                  {formatPrice(cheapest?.hourly ?? null)}
-                </p>
-                <p className="text-xs text-slate-600 dark:text-slate-300">{cheapest?.displayName}</p>
-              </div>
-
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Most expensive
-                </p>
-                <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-slate-100">
-                  {formatPrice(dearest?.hourly ?? null)}
-                </p>
-                <p className="text-xs text-slate-600 dark:text-slate-300">{dearest?.displayName}</p>
-              </div>
-
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Region spread
-                </p>
-                <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-slate-100">
-                  {spreadFraction === null ? '—' : `+${formatPercent(spreadFraction)}`}
-                </p>
-                <p className="text-xs text-slate-600 dark:text-slate-300">
-                  {ranked.length} region{ranked.length === 1 ? '' : 's'} priced
+          <div className="space-y-6">
+            <section className="surface space-y-5 p-6 md:p-7">
+              <div>
+                <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">Where it&apos;s cheapest</h2>
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                  {os === 'windows' ? 'Windows' : 'Linux'}, {getPriceModeLabel(priceMode).toLowerCase()}, per{' '}
+                  {display === 'hourly' ? 'hour' : `month (${hoursPerMonth} h)`}
                 </p>
               </div>
-            </div>
+              <RegionPriceChart
+                ranked={ranked as RankedRegion[]}
+                formatPrice={formatPrice}
+                priceLabel={display === 'hourly' ? 'Per hour' : 'Per month'}
+                showAll={showAllRegions}
+                onToggleShowAll={() => setShowAllRegions((current) => !current)}
+              />
+            </section>
 
-            <div className="space-y-3">
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Price by region — {os === 'windows' ? 'Windows' : 'Linux'}, {getPriceModeLabel(priceMode)}
-              </h2>
-
-              <div className={tableShell}>
-                <table className={tableClass}>
-                  <thead>
-                    <tr className={tableHeadRow}>
-                      <th
-                        scope="col"
-                        className={`text-left ${tableHeadCellCompact}`}
-                      >
-                        Region
-                      </th>
-                      <th
-                        scope="col"
-                        className={`text-left ${tableHeadCellCompact}`}
-                      >
-                        Geography
-                      </th>
-                      <th
-                        scope="col"
-                        className={`text-right ${tableHeadCellCompact}`}
-                      >
-                        {display === 'hourly' ? 'Price / hour' : `Price / month (${hoursPerMonth}h)`}
-                      </th>
-                      <th
-                        scope="col"
-                        className={`text-right ${tableHeadCellCompact}`}
-                      >
-                        vs cheapest
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className={tableBody}>
-                    {visibleRegions.map((entry, position) => {
-                      const delta =
-                        cheapest?.hourly && entry.hourly ? (entry.hourly as number) / cheapest.hourly - 1 : null;
-
-                      return (
-                        <tr key={entry.region} className="transition hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                          <td className="whitespace-nowrap px-3 py-2">
-                            <span className="font-medium text-slate-900 dark:text-slate-100">{entry.displayName}</span>
-                            {position === 0 && (
-                              <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
-                                cheapest
-                              </span>
-                            )}
-                            <span className="ml-1.5 text-[11px] text-slate-400 dark:text-slate-500">{entry.region}</span>
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-2 text-slate-600 dark:text-slate-300">
-                            {entry.geography}
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-2 text-right font-medium text-slate-900 dark:text-slate-100">
-                            {formatPrice(entry.hourly)}
-                            {entry.estimated && (
-                              <span className="ml-0.5 text-amber-500 dark:text-amber-400" title="Estimated rate">
-                                *
-                              </span>
-                            )}
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-2 text-right">
-                            {delta === null || delta === 0 ? (
-                              <span className="text-slate-400 dark:text-slate-500">—</span>
-                            ) : (
-                              <span className="text-rose-600 dark:text-rose-400">+{formatPercent(delta)}</span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              {ranked.length > 15 && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllRegions((current) => !current)}
-                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                >
-                  {showAllRegions ? 'Show cheapest 15' : `Show all ${ranked.length} regions`}
-                </button>
-              )}
-            </div>
-
-            <div className="space-y-3">
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Every pricing model in {modelTableRegion?.displayName}
-              </h2>
-              <div className={tableShell}>
-                <table className={tableClass}>
-                  <thead>
-                    <tr className={tableHeadRow}>
-                      <th
-                        scope="col"
-                        className={`text-left ${tableHeadCellCompact}`}
-                      >
-                        Pricing model
-                      </th>
-                      <th
-                        scope="col"
-                        className={`text-right ${tableHeadCellCompact}`}
-                      >
-                        Linux
-                      </th>
-                      <th
-                        scope="col"
-                        className={`text-right ${tableHeadCellCompact}`}
-                      >
-                        Windows
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className={tableBody}>
-                    {VM_PRICE_MODES.map((mode) => {
-                      const linux = modelTableRegion ? resolvePrice(modelTableRegion.prices, 'linux', mode.value) : null;
-                      const windows = modelTableRegion
-                        ? resolvePrice(modelTableRegion.prices, 'windows', mode.value)
-                        : null;
-
-                      return (
-                        <tr
-                          key={mode.value}
-                          className={mode.value === priceMode ? 'bg-sky-50/60 dark:bg-sky-500/10' : undefined}
-                        >
-                          <td className="whitespace-nowrap px-3 py-2 text-slate-600 dark:text-slate-300">
-                            {mode.label}
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-2 text-right text-slate-900 dark:text-slate-100">
-                            {formatPrice(linux?.hourly ?? null)}
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-2 text-right text-slate-900 dark:text-slate-100">
-                            {formatPrice(windows?.hourly ?? null)}
-                            {windows?.estimated && (
-                              <span className="ml-0.5 text-amber-500 dark:text-amber-400" title="Estimated rate">
-                                *
-                              </span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </>
+            {modelTableRegion && (
+              <section className="surface space-y-5 p-6 md:p-7">
+                <div>
+                  <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">Pricing models compared</h2>
+                  <p className="text-sm text-slate-600 dark:text-slate-300">
+                    Every pricing option for this size in {modelTableRegion.displayName}, per {display === 'hourly' ? 'hour' : 'month'}
+                  </p>
+                </div>
+                <PricingModelChart prices={modelTableRegion.prices} selectedMode={priceMode} formatPrice={formatPrice} />
+              </section>
+            )}
+          </div>
         )}
 
         {siblings.length > 0 && (
           <div className="space-y-2">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <h2 className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100">
               Other {spec.series} sizes
             </h2>
             <div className="flex flex-wrap gap-2">
@@ -520,7 +400,7 @@ export default function VmSkuDetail({
                 <Link
                   key={sibling}
                   href={`/tools/vm-pricing/${sibling}/`}
-                  className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                  className="press rounded-full bg-[var(--surface-bg)] px-3 py-1 font-mono text-xs text-slate-700 shadow-soft-sm hover:-translate-y-px hover:text-[#0060c8] hover:shadow-soft dark:text-slate-200 dark:hover:text-[#64b0ff]"
                 >
                   {sibling.replace(/^Standard_/, '')}
                 </Link>
@@ -529,7 +409,7 @@ export default function VmSkuDetail({
           </div>
         )}
 
-        <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-300">
+        <div className="space-y-2 rounded-3xl bg-slate-900/[0.035] p-5 text-xs leading-relaxed text-slate-700 dark:bg-white/[0.04] dark:text-slate-300">
           <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">About these prices</h2>
           <p>
             Retail list prices excluding tax, storage, networking and any Enterprise Agreement or CSP discount. A listed

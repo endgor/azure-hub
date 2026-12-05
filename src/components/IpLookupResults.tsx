@@ -7,6 +7,7 @@ import { cellChip, cellChipAccent, cellMuted, tableBody, tableCell, tableClass, 
 import { prepareDataForExport, exportToCSV, exportToExcel, exportToMarkdown, generateFilename } from '@/lib/exportUtils';
 import { CLOUD_LABELS } from '@/lib/cloudConstants';
 import ExportMenu, { type ExportOption } from '@/components/shared/ExportMenu';
+import { copyToClipboard } from '@/lib/clipboard';
 
 // d3-geo + topojson are only needed once a result carries a known region,
 // so keep them out of the ip-lookup entry bundle.
@@ -67,7 +68,11 @@ export default function IpLookupResults({ results, query }: IpLookupResultsProps
       `${r.serviceTagId}\t${r.ipAddressPrefix}\t${r.region || '-'}\t${r.systemService || '-'}\t${r.networkFeatures || '-'}\t${(r.cloud && CLOUD_LABELS[r.cloud]) || r.cloud || '-'}`
     );
     const header = 'Service Tag\tIP Range\tRegion\tSystem Service\tNetwork Features\tCloud';
-    await navigator.clipboard.writeText([header, ...lines].join('\n'));
+    try {
+      await copyToClipboard([header, ...lines].join('\n'));
+    } catch {
+      return;
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }, [results]);
@@ -79,7 +84,7 @@ export default function IpLookupResults({ results, query }: IpLookupResultsProps
       {/* Primary Result Card */}
       <div className="surface p-6 md:p-7">
         {/* Header row */}
-        <div className="flex items-center justify-between mb-4">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             <span className="inline-flex items-center rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
               Primary Result
@@ -118,14 +123,14 @@ export default function IpLookupResults({ results, query }: IpLookupResultsProps
         </h2>
 
         {/* Metadata grid */}
-        <div className="grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-x-8 gap-y-4 min-[400px]:grid-cols-2 sm:grid-cols-3">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">CIDR Range</p>
             <p className="mt-0.5 font-mono text-sm font-medium text-slate-800 dark:text-slate-200">{primary.ipAddressPrefix}</p>
           </div>
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">Service Tag</p>
-            <p className="mt-0.5 text-sm font-medium">
+            <p className="mt-0.5 break-words text-sm font-medium">
               <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-sky-500" />
               <Link href={getServiceTagPath(primary.serviceTagId)} className="text-sky-600 hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300">
                 {primary.serviceTagId}
@@ -163,7 +168,7 @@ export default function IpLookupResults({ results, query }: IpLookupResultsProps
           <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
             {additional.length} Additional {additional.length === 1 ? 'Match' : 'Matches'}
           </h3>
-          <div className="surface overflow-hidden p-2">
+          <div className="surface overflow-x-auto p-2">
             <table className={`w-full text-left ${tableClass}`}>
               <thead>
                 <tr className={tableHeadRow}>
