@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react';
-import { tableBody, tableHeadCellCompact, tableHeadRow, tableRow } from '@/components/shared/tableStyles';
+import { tableBody, tableHeadCellCompact, tableHeadRow, tableRowStriped } from '@/components/shared/tableStyles';
 
 interface SubnetRecommendation {
   name: string;
@@ -11,14 +11,14 @@ interface SubnetRecommendation {
 const RECOMMENDATIONS: SubnetRecommendation[] = [
   { name: 'GatewaySubnet', minPrefix: 29, recommendedPrefix: 27, notes: '/29 only for Basic SKU. All other SKUs require /27 or larger. Use /26 with 16+ ExpressRoute circuits.' },
   { name: 'AzureFirewallSubnet', minPrefix: 26, recommendedPrefix: 26, notes: 'Fixed /26 requirement. Sufficient for all scaling scenarios.' },
-  { name: 'AzureFirewallManagementSubnet', minPrefix: 26, recommendedPrefix: 26, notes: 'Required when Management NIC or forced tunneling is enabled.' },
+  { name: 'AzureFirewallManagementSubnet', minPrefix: 26, recommendedPrefix: 26, notes: 'Always required for the Basic SKU. For Standard/Premium, required when the Management NIC is enabled (needed for forced tunneling).' },
   { name: 'AzureBastionSubnet', minPrefix: 26, recommendedPrefix: 26, notes: 'Minimum /26 required since Nov 2021. Needed for host scaling.' },
   { name: 'RouteServerSubnet', minPrefix: 26, recommendedPrefix: 26, notes: 'Dedicated subnet, minimum /26. No NSG or UDR support.' },
-  { name: 'Application Gateway v2', minPrefix: 26, recommendedPrefix: 24, notes: 'Supports up to 125 instances. /24 highly recommended for autoscaling.' },
-  { name: 'Azure API Management', minPrefix: 29, recommendedPrefix: 27, notes: 'Classic VNet injection min /29. Premium v2 requires /27. Each scale unit uses 2 IPs.' },
-  { name: 'Azure Container Instances', minPrefix: 29, recommendedPrefix: 24, notes: 'Delegated subnet. Smallest supported is /29 (8 IPs). One IP per container group.' },
-  { name: 'AKS Node Subnet', minPrefix: 24, recommendedPrefix: 22, notes: 'Highly variable. With Azure CNI, each pod uses a VNet IP. With Overlay/kubenet, only nodes need IPs.' },
-  { name: 'Azure NetApp Files', minPrefix: 28, recommendedPrefix: 26, notes: 'Delegated subnet. /28 provides only 11 usable IPs. Use /24 for SAP workloads.' },
+  { name: 'Application Gateway v2', minPrefix: 26, recommendedPrefix: 24, notes: 'No fixed minimum: 1 IP per instance + 1 private frontend + 5 reserved. Scales to 125 instances, so /24 is highly recommended.' },
+  { name: 'Azure API Management', minPrefix: 29, recommendedPrefix: 27, notes: 'Classic (Developer/Premium) injection min /29, 2 IPs per scale unit. v2 tiers (Standard v2/Premium v2) need /27 and recommend /24.' },
+  { name: 'Azure Container Instances', minPrefix: 29, recommendedPrefix: 24, notes: 'Delegated subnet. /29 is the technical minimum, but Microsoft says to use /24 or larger: smaller subnets cause "subnet full" deployment failures.' },
+  { name: 'AKS Node Subnet', minPrefix: 24, recommendedPrefix: 22, notes: 'Highly variable. With Azure CNI Overlay (the default) or kubenet, only nodes need VNet IPs. With flat Azure CNI, every pod uses a VNet IP too.' },
+  { name: 'Azure NetApp Files', minPrefix: 28, recommendedPrefix: 26, notes: 'Delegated subnet, one per VNet, size can\'t be changed later. /28 gives only 11 usable IPs. Use /25 or larger for SAP (consider /23 for large SAP HANA).' },
   { name: 'Private Endpoints', minPrefix: 29, recommendedPrefix: 27, notes: 'One IP per endpoint. Plan for growth.' },
   { name: 'VM Workloads (small)', minPrefix: 29, recommendedPrefix: 26, notes: '~59 usable IPs after Azure reservations.' },
   { name: 'VM Workloads (medium)', minPrefix: 29, recommendedPrefix: 24, notes: '~251 usable IPs. Common default choice.' },
@@ -64,7 +64,7 @@ export default function RecommendedSizes(): ReactElement {
               </thead>
               <tbody className={tableBody}>
                 {RECOMMENDATIONS.map((rec) => (
-                  <tr key={rec.name} className={tableRow}>
+                  <tr key={rec.name} className={tableRowStriped}>
                     <td className="whitespace-nowrap px-3 py-2 font-medium text-slate-900 dark:text-slate-100">
                       {rec.name}
                     </td>

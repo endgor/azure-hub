@@ -12,6 +12,7 @@ import ErrorBox from '@/components/shared/ErrorBox';
 import FilterChip from '@/components/shared/FilterChip';
 import LastUpdated from '@/components/shared/LastUpdated';
 import { cellChip, cellChipAccent, cellMono, cellPrimary, tableBody, tableCell, tableClass, tableHeadCell, tableHeadRow, tableRow, tableShell } from '@/components/shared/tableStyles';
+import { copyToClipboard } from '@/lib/clipboard';
 
 interface DnsZoneEntry {
   resourceType: string;
@@ -36,7 +37,11 @@ function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = useCallback(async () => {
-    await navigator.clipboard.writeText(text);
+    try {
+      await copyToClipboard(text);
+    } catch {
+      return;
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   }, [text]);

@@ -93,7 +93,7 @@ export default function SubnetToolbar({
   ], [handleExport]);
 
   return (
-    <div className="flex flex-wrap items-center gap-0.5 rounded-full border border-slate-900/[0.08] bg-[var(--surface-bg)] p-1 shadow-soft-sm dark:border-white/[0.1]">
+    <div data-tour="subnet-toolbar" className="flex flex-wrap items-center gap-0.5 rounded-full border border-slate-900/[0.08] bg-[var(--surface-bg)] p-1 shadow-soft-sm dark:border-white/[0.1]">
       {/* Color Picker */}
       <div className="flex items-center gap-1">
         <ColorPicker

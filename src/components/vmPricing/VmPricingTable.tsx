@@ -174,7 +174,7 @@ export default function VmPricingTable({
                   key={spec.sku}
                   className={isSelected ? tableRowSelected : tableRowStriped}
                 >
-                  <td className="px-3 py-2">
+                  <td data-tour="vm-compare" className="px-3 py-2">
                     <input
                       type="checkbox"
                       checked={isSelected}
