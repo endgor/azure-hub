@@ -1,32 +1,32 @@
 [
   {
     "cloud": "AzureCloud",
-    "changeNumber": 429,
-    "filename": "ServiceTags_Public_20261130.json",
-    "downloadUrl": "https://download.microsoft.com/download/7/1/d/71d86715-5596-4529-9b13-da13a5de5b63/ServiceTags_Public_20261130.json",
-    "lastRetrieved": "2026-12-08",
-    "previousChangeNumber": 428,
-    "previousFilename": "ServiceTags_Public_20261123.json",
+    "changeNumber": 430,
+    "filename": "ServiceTags_Public_20261207.json",
+    "downloadUrl": "https://download.microsoft.com/download/7/1/d/71d86715-5596-4529-9b13-da13a5de5b63/ServiceTags_Public_20261207.json",
+    "lastRetrieved": "2026-12-09",
+    "previousChangeNumber": 429,
+    "previousFilename": "ServiceTags_Public_20261130.json",
     "diffAvailable": true
   },
   {
     "cloud": "AzureChinaCloud",
-    "changeNumber": 424,
-    "filename": "ServiceTags_China_20261130.json",
-    "downloadUrl": "https://download.microsoft.com/download/9/d/0/9d03b7e2-4b80-4bf3-9b91-da8c7d3ee9f9/ServiceTags_China_20261130.json",
-    "lastRetrieved": "2026-12-08",
-    "previousChangeNumber": 423,
-    "previousFilename": "ServiceTags_China_20261123.json",
+    "changeNumber": 425,
+    "filename": "ServiceTags_China_20261207.json",
+    "downloadUrl": "https://download.microsoft.com/download/9/d/0/9d03b7e2-4b80-4bf3-9b91-da8c7d3ee9f9/ServiceTags_China_20261207.json",
+    "lastRetrieved": "2026-12-09",
+    "previousChangeNumber": 424,
+    "previousFilename": "ServiceTags_China_20261130.json",
     "diffAvailable": true
   },
   {
     "cloud": "AzureUSGovernment",
-    "changeNumber": 421,
-    "filename": "ServiceTags_AzureGovernment_20261130.json",
-    "downloadUrl": "https://download.microsoft.com/download/6/4/d/64db03bf-895b-4173-a8b1-ba4ad5d4df22/ServiceTags_AzureGovernment_20261130.json",
-    "lastRetrieved": "2026-12-08",
-    "previousChangeNumber": 420,
-    "previousFilename": "ServiceTags_AzureGovernment_20261123.json",
+    "changeNumber": 422,
+    "filename": "ServiceTags_AzureGovernment_20261207.json",
+    "downloadUrl": "https://download.microsoft.com/download/6/4/d/64db03bf-895b-4173-a8b1-ba4ad5d4df22/ServiceTags_AzureGovernment_20261207.json",
+    "lastRetrieved": "2026-12-09",
+    "previousChangeNumber": 421,
+    "previousFilename": "ServiceTags_AzureGovernment_20261130.json",
     "diffAvailable": true
   }
 ]
