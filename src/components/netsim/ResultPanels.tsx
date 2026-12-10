@@ -81,6 +81,7 @@ export function SimulatePanel({
   result,
   suggestions,
   onSelectNode,
+  names,
 }: {
   nodes: FlowNode[];
   request: TraceRequest;
@@ -88,7 +89,10 @@ export function SimulatePanel({
   result: TraceResult | null;
   suggestions: SuggestedTrace[];
   onSelectNode: (id: string) => void;
+  /** DNS names worth suggesting (private endpoints, zone records). */
+  names: string[];
 }) {
+  const byName = request.destinationName !== undefined;
   const endpoints = useMemo(
     () =>
       nodes
@@ -131,12 +135,19 @@ export function SimulatePanel({
           <h4 className="mb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Try a scenario</h4>
           <div className="flex flex-wrap gap-1.5">
             {suggestions.map((s) => {
-              const active = s.sourceId === request.sourceId && s.destinationId === request.destinationId && s.port === request.port && s.protocol === request.protocol;
+              const active =
+                s.sourceId === request.sourceId &&
+                s.destinationId === request.destinationId &&
+                s.destinationName === request.destinationName &&
+                s.port === request.port &&
+                s.protocol === request.protocol;
               return (
                 <button
                   key={s.label}
                   type="button"
-                  onClick={() => onChange({ sourceId: s.sourceId, destinationId: s.destinationId, protocol: s.protocol, port: s.port })}
+                  onClick={() =>
+                    onChange({ sourceId: s.sourceId, destinationId: s.destinationId, destinationName: s.destinationName, protocol: s.protocol, port: s.port })
+                  }
                   className={cx(
                     'rounded-full border px-3 py-1 text-[12px] font-medium transition',
                     active ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
@@ -152,16 +163,43 @@ export function SimulatePanel({
 
       <div className="space-y-3">
         {select(request.sourceId, (sourceId) => onChange({ ...request, sourceId }), 'From')}
-        <div className="-my-1 flex justify-center">
-          <button
-            type="button"
-            onClick={() => onChange({ ...request, sourceId: request.destinationId, destinationId: request.sourceId })}
-            className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-          >
-            <SwapIcon /> Swap
-          </button>
+        <div className="-my-1 flex items-center justify-between">
+          <Segmented
+            value={byName ? 'name' : 'resource'}
+            onChange={(mode) => onChange({ ...request, destinationName: mode === 'name' ? (request.destinationName ?? names[0] ?? '') : undefined })}
+            options={[
+              { value: 'resource', label: 'To a resource' },
+              { value: 'name', label: 'To a DNS name' },
+            ]}
+          />
+          {!byName && (
+            <button
+              type="button"
+              onClick={() => onChange({ ...request, sourceId: request.destinationId, destinationId: request.sourceId })}
+              className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            >
+              <SwapIcon /> Swap
+            </button>
+          )}
         </div>
-        {select(request.destinationId, (destinationId) => onChange({ ...request, destinationId }), 'To')}
+        {byName ? (
+          <Field label="To (DNS name)" hint="Resolved from the source's VNet through linked private DNS zones, like Azure-provided DNS (168.63.129.16).">
+            <input
+              className={inputClass}
+              list="netsim-dns-names"
+              value={request.destinationName ?? ''}
+              placeholder="mystorage.blob.core.windows.net"
+              onChange={(e) => onChange({ ...request, destinationName: e.target.value })}
+            />
+            <datalist id="netsim-dns-names">
+              {names.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+          </Field>
+        ) : (
+          select(request.destinationId, (destinationId) => onChange({ ...request, destinationId }), 'To')
+        )}
         <div className="flex items-end gap-3">
           <Field label="Protocol">
             <Segmented
@@ -284,6 +322,7 @@ export function RoutesPanel({ topo, selected, onSelectNode }: { topo: Topology; 
     if (route.nextHopType === 'VNetPeering') return 'VNet peering';
     if (route.nextHopType === 'VnetLocal') return 'Virtual network';
     if (route.nextHopType === 'VirtualNetworkGateway') return `Gateway ${topo.endpoints.get(route.gatewayId ?? '')?.name ?? ''}`;
+    if (route.nextHopType === 'VirtualHub') return `Virtual WAN hub ${topo.hubs.get(route.hubId ?? '')?.name ?? ''}`;
     return route.nextHopType;
   };
 
@@ -307,7 +346,7 @@ export function RoutesPanel({ topo, selected, onSelectNode }: { topo: Topology; 
                 <td className="px-3 py-2 font-medium tabular-nums text-slate-700">{route.prefix.text}</td>
                 <td className={cx('px-3 py-2', route.nextHopType === 'None' ? 'text-rose-500' : 'text-slate-600')}>{nextHop(route)}</td>
                 <td className="px-3 py-2 text-slate-400">
-                  {route.source === 'VirtualNetworkGateway' ? 'Gateway' : route.source}
+                  {route.source === 'VirtualNetworkGateway' ? (route.bgpPeerId ? 'Route Server' : route.hubId ? 'Virtual WAN' : 'Gateway') : route.source}
                   {route.state === 'Invalid' && <span className="block text-[10.5px]">overridden</span>}
                 </td>
               </tr>
