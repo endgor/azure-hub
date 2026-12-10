@@ -25,8 +25,13 @@ const REGION_SCOPE_LABELS: Record<string, string> = {
   USGov: 'United States Government',
 };
 
+const TENANT_ID_OR_DOMAIN = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?=.{1,255}$)(?:[a-z0-9-]{0,62}[a-z0-9]\.)+[a-z0-9][a-z0-9-]{0,62}[a-z0-9])$/i;
+
 export async function fetchTenantMetadata(tenantIdOrDomain: string): Promise<TenantMetadata | null> {
-  const metadataUrl = `https://login.microsoftonline.com/${tenantIdOrDomain}/v2.0/.well-known/openid-configuration`;
+  if (!TENANT_ID_OR_DOMAIN.test(tenantIdOrDomain)) {
+    return null;
+  }
+  const metadataUrl = `https://login.microsoftonline.com/${encodeURIComponent(tenantIdOrDomain)}/v2.0/.well-known/openid-configuration`;
 
   try {
     const response = await fetch(metadataUrl);
