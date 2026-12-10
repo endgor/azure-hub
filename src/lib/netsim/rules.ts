@@ -12,6 +12,7 @@ export interface Flow {
 }
 
 export const AZURE_LB_IP = '168.63.129.16';
+const AZURE_LB_UINT = (parseCidr(AZURE_LB_IP) as Cidr).base;
 
 export const DEFAULT_NSG_RULES: NsgRule[] = [
   { id: 'default-in-vnet', name: 'AllowVnetInBound', priority: 65000, direction: 'Inbound', access: 'Allow', protocol: 'Any', source: 'VirtualNetwork', destination: 'VirtualNetwork', destinationPorts: '*' },
@@ -55,7 +56,10 @@ export function addressMatches(expression: string, ip: number, ctx: AddressConte
       const lower = part.toLowerCase();
       if (lower === '*' || lower === 'any') return true;
       if (lower === 'virtualnetwork') return ctx.vnetTag.some((cidr) => cidrContainsIp(cidr, ip));
-      if (lower === 'internet') return !isPrivateIp(ip) && !ctx.vnetTag.some((cidr) => cidrContainsIp(cidr, ip));
+      if (lower === 'internet') {
+        // 168.63.129.16 (health probes, DNS) is a platform address, not part of the Internet tag.
+        return !isPrivateIp(ip) && ip !== AZURE_LB_UINT && !ctx.vnetTag.some((cidr) => cidrContainsIp(cidr, ip));
+      }
       if (lower === 'azureloadbalancer') return part === AZURE_LB_IP || cidrContainsIp(parseCidr(AZURE_LB_IP) as Cidr, ip);
       const cidr = parseCidr(part);
       return cidr ? cidrContainsIp(cidr, ip) : false;
