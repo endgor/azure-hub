@@ -22,7 +22,7 @@ export const homeTour: TourConfig = {
       title: 'All tools live here',
       body: (
         <p>
-          Use the sidebar to switch between tools. The first time you open a tool, a short tour explains how it works.
+          Use the sidebar (the menu button on phones) to switch between tools. The first time you open a tool, a short tour explains how it works.
         </p>
       ),
     },
