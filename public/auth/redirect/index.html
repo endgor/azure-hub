@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Signing in… | Azure Hub</title>
+    <style>
+      body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; font: 14px system-ui, sans-serif; color: #64748b; background: #fff; }
+    </style>
+  </head>
+  <body>
+    <!-- Redirect URI for Microsoft sign-in popups (network simulator "Import from Azure").
+         Only the MSAL redirect bridge runs here, as MSAL requires. bridge.js is built by scripts/buildMsalBridge.mjs. -->
+    <p id="status">Completing sign-in…</p>
+    <script type="module" src="./bridge.js"></script>
+  </body>
+</html>

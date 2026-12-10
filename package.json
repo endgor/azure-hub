@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "node scripts/validateData.js && node scripts/fetchEntraIdRolesIfPossible.js && npm run generate-ip-lookup-index && npm run generate-site-data && node scripts/generateSitemap.js && next build",
+    "dev": "node scripts/buildMsalBridge.mjs && next dev",
+    "build": "node scripts/validateData.js && node scripts/buildMsalBridge.mjs && node scripts/fetchEntraIdRolesIfPossible.js && npm run generate-ip-lookup-index && npm run generate-site-data && node scripts/generateSitemap.js && next build",
     "analyze": "ANALYZE=true npm run build",
     "start": "next start",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
@@ -32,6 +32,7 @@
     "gsc-stats": "ts-node --project tsconfig.node.json scripts/gscStats.ts"
   },
   "dependencies": {
+    "@azure/msal-browser": "^5.29.1",
     "@opennextjs/cloudflare": "1.20.19",
     "@types/d3-geo": "^3.1.1",
     "@types/topojson-client": "^3.1.5",

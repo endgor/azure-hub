@@ -27,6 +27,8 @@ jobs:
       GRAPH_CLIENT_ID: ${{ secrets.GRAPH_CLIENT_ID }}
       GRAPH_CLIENT_SECRET: ${{ secrets.GRAPH_CLIENT_SECRET }}
       NEXT_PUBLIC_CF_BEACON_TOKEN: ${{ vars.NEXT_PUBLIC_CF_BEACON_TOKEN }}
+      # Public client ID of the multi-tenant Entra app behind the network simulator's "Import from Azure".
+      NEXT_PUBLIC_NETSIM_ENTRA_CLIENT_ID: ${{ vars.NEXT_PUBLIC_NETSIM_ENTRA_CLIENT_ID }}
 
     steps:
       - name: Checkout repository
