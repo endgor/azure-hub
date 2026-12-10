@@ -1,7 +1,7 @@
 import type { LeastPrivilegeResult, AzureRole } from '@/types/rbac';
 import { downloadFile, downloadExcel, downloadCSV, downloadMarkdown } from './downloadUtils';
 import { generateCountFilename } from './filenameUtils';
-import { sanitizeCellValue } from './exportUtils';
+import { sanitizeCellValue, escapeMarkdownCell } from './exportUtils';
 import { getFlattenedPermissions, countTotalPermissions, type PermissionType } from './utils/permissionFlattener';
 
 /**
@@ -260,10 +260,10 @@ export function exportRolesToMarkdown(
       sections.push(`|------|------------|`);
 
       for (const action of flattened.actions) {
-        sections.push(`| Action | ${action.replace(/\|/g, '\\|')} |`);
+        sections.push(`| Action | ${escapeMarkdownCell(action)} |`);
       }
       for (const notAction of flattened.notActions) {
-        sections.push(`| Not Action | ${notAction.replace(/\|/g, '\\|')} |`);
+        sections.push(`| Not Action | ${escapeMarkdownCell(notAction)} |`);
       }
       sections.push('');
     }
@@ -275,10 +275,10 @@ export function exportRolesToMarkdown(
       sections.push(`|------|------------|`);
 
       for (const dataAction of flattened.dataActions) {
-        sections.push(`| Data Action | ${dataAction.replace(/\|/g, '\\|')} |`);
+        sections.push(`| Data Action | ${escapeMarkdownCell(dataAction)} |`);
       }
       for (const notDataAction of flattened.notDataActions) {
-        sections.push(`| Not Data Action | ${notDataAction.replace(/\|/g, '\\|')} |`);
+        sections.push(`| Not Data Action | ${escapeMarkdownCell(notDataAction)} |`);
       }
       sections.push('');
     }
@@ -293,7 +293,7 @@ export function exportRolesToMarkdown(
   for (const role of roles) {
     const roleType = role.roleType === 'BuiltInRole' ? 'Built-in' : 'Custom';
     const totalPermissions = countTotalPermissions(role);
-    sections.push(`| ${role.roleName.replace(/\|/g, '\\|')} | ${roleType} | ${totalPermissions} |`);
+    sections.push(`| ${escapeMarkdownCell(role.roleName)} | ${roleType} | ${totalPermissions} |`);
   }
 
   const markdown = sections.join('\n');

@@ -89,6 +89,16 @@ async function parseMarkdownFile(fileContents: string): Promise<MatterResult> {
   return matter(fileContents) as MatterResult;
 }
 
+function stripTags(html: string): string {
+  let previous: string;
+  let current = html;
+  do {
+    previous = current;
+    current = current.replace(/<[^>]*>/g, '');
+  } while (current !== previous);
+  return current.replace(/[<>]/g, '');
+}
+
 async function renderGuideContent(markdown: string): Promise<{ content: string; headings: GuideHeading[] }> {
   const [
     { unified },
@@ -151,7 +161,7 @@ async function renderGuideContent(markdown: string): Promise<{ content: string; 
   let match: RegExpExecArray | null;
 
   while ((match = headingRegex.exec(content)) !== null) {
-    const text = match[3].replace(/<[^>]+>/g, '').trim();
+    const text = stripTags(match[3]).trim();
     if (text) {
       headings.push({
         id: match[2],

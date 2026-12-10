@@ -1,3 +1,4 @@
+import { normalizeDomain } from './domainUtils';
 import type { TenantInformation } from '@/types/tenant';
 
 const GRAPH_SCOPE = process.env.GRAPH_SCOPE ?? 'https://graph.microsoft.com/.default';
@@ -170,8 +171,11 @@ export async function fetchTenantInformation(
 ): Promise<TenantInformation | null> {
   const graphBaseUrl = getValidatedGraphBaseUrl();
   const graphScope = getValidatedGraphScope();
-  const safeDomain = domain.replace(/'/g, "''");
-  const graphPath = `/v1.0/tenantRelationships/findTenantInformationByDomainName(domainName='${safeDomain}')`;
+  const safeDomain = normalizeDomain(domain);
+  if (!safeDomain) {
+    return null;
+  }
+  const graphPath = `/v1.0/tenantRelationships/findTenantInformationByDomainName(domainName='${encodeURIComponent(safeDomain)}')`;
   const graphUrl = new URL(graphPath, graphBaseUrl).toString();
 
   const token = await credential.getToken(graphScope);
