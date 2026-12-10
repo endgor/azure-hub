@@ -405,6 +405,7 @@ export default function Layout({
                 className="press flex h-10 w-10 items-center justify-center rounded-full surface-well text-slate-500 hover:text-slate-700 dark:text-slate-200 dark:hover:text-slate-100"
                 onClick={() => setIsMobileMenuOpen(true)}
                 aria-label="Open navigation menu"
+                data-tour="sidebar-nav"
               >
                 <svg
                   viewBox="0 0 24 24"
