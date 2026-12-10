@@ -1,4 +1,6 @@
+import { useRef } from 'react';
 import type { Edge, Node } from '@xyflow/react';
+import { applyCollapsedVisibility } from '@/lib/netsim/collapse';
 import { sortParentsFirst } from '@/lib/netsim/editor';
 import {
   DESIGN_VERSION,
@@ -20,7 +22,7 @@ export function dataOf<K extends ResourceKind>(node: { data: unknown }): DataByK
 export const CONTAINER_KINDS: ResourceKind[] = ['vnet', 'subnet'];
 
 export function toFlowNodes(design: Design): FlowNode[] {
-  return sortParentsFirst(design.nodes).map((node) => ({
+  const nodes: FlowNode[] = sortParentsFirst(design.nodes).map((node) => ({
     id: node.id,
     type: node.type,
     parentId: node.parentId,
@@ -29,6 +31,7 @@ export function toFlowNodes(design: Design): FlowNode[] {
     data: node.data as unknown as Record<string, unknown>,
     zIndex: node.type === 'vnet' ? 0 : node.type === 'subnet' ? 1 : 2,
   }));
+  return applyCollapsedVisibility(nodes, design.edges);
 }
 
 export function toFlowEdges(design: Design): FlowEdge[] {
@@ -75,10 +78,39 @@ export function toDesign(name: string, nodes: FlowNode[], edges: FlowEdge[]): De
   };
 }
 
-/** Everything that affects simulation, but not layout. Used to memoise the engine. */
-export function semanticKey(nodes: FlowNode[], edges: FlowEdge[]): string {
-  return JSON.stringify([
-    nodes.map((node) => [node.id, node.type, node.parentId, node.data]),
-    edges.map((edge) => [edge.id, edge.type, edge.source, edge.target, edge.data]),
-  ]);
+function sameNodes(a: FlowNode[], b: FlowNode[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    const y = b[i];
+    if (x !== y && (x.id !== y.id || x.type !== y.type || x.parentId !== y.parentId || x.data !== y.data)) return false;
+  }
+  return true;
+}
+
+function sameEdges(a: FlowEdge[], b: FlowEdge[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    const y = b[i];
+    if (x !== y && (x.id !== y.id || x.type !== y.type || x.source !== y.source || x.target !== y.target || x.data !== y.data)) return false;
+  }
+  return true;
+}
+
+/**
+ * A number that changes whenever something the simulation depends on changes
+ * (ids, kinds, parents, data, connections) and stays put for moves, resizes and
+ * selection. Edits always replace `data` objects, so comparing references is
+ * enough and costs a pointer check per node, instead of serialising the design.
+ */
+export function useStructureRevision(nodes: FlowNode[], edges: FlowEdge[]): number {
+  const state = useRef({ nodes: [] as FlowNode[], edges: [] as FlowEdge[], revision: 0 });
+  const current = state.current;
+  if (current.nodes !== nodes || current.edges !== edges) {
+    if (!sameNodes(current.nodes, nodes) || !sameEdges(current.edges, edges)) current.revision++;
+    current.nodes = nodes;
+    current.edges = edges;
+  }
+  return current.revision;
 }

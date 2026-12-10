@@ -707,7 +707,10 @@ function replyPath(topo: Topology, walker: Walker, source: TEndpoint, destinatio
 export function traceFlow(topo: Topology, request: TraceRequest): TraceResult {
   const source = topo.endpoints.get(request.sourceId);
   if (source && request.destinationName !== undefined) {
-    const answer = resolveName(topo, source, request.destinationName);
+    const answer = resolveName(topo, source, request.destinationName, (fromId, toId) => {
+      const dns = traceFlow(topo, { sourceId: fromId, destinationId: toId, protocol: 'UDP', port: 53 });
+      return { ok: dns.verdict === 'allowed', reason: dns.headline };
+    });
     if (answer.error || answer.ip === undefined) {
       const hops: Hop[] = [...answer.hops, { nodeId: source.id, status: 'blocked', title: answer.error?.title ?? 'Name not resolved', detail: answer.error?.detail }];
       return {

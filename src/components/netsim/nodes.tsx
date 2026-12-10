@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { Handle, NodeResizer, Position, type NodeProps } from '@xyflow/react';
+import { Handle, NodeResizer, Position, useStore, type NodeProps } from '@xyflow/react';
 import { COLORS, colorOf } from '@/lib/netsim/colors';
 import type {
   ColorId,
@@ -11,7 +11,7 @@ import type {
   SubnetData,
   VnetData,
 } from '@/lib/netsim/types';
-import { useSim, type TraceMark } from './context';
+import { useSimActions, useSimSelect, type Attachment, type CollapsedSummary, type TraceMark } from './context';
 import type { FlowNode } from './flow';
 import { cx, KindIcon } from './ui';
 
@@ -19,6 +19,12 @@ import { cx, KindIcon } from './ui';
  * Invisible anchors. Edges are drawn by the floating edge component, but React Flow
  * still needs a source and a target handle on every node to render them.
  */
+/** Below this zoom, nodes drop labels, shadows and hover affordances so thousands of them stay cheap to draw. */
+export const DETAIL_ZOOM = 0.45;
+const useZoomedOut = () => useStore((s) => s.transform[2] < DETAIL_ZOOM);
+
+const NO_ATTACHMENTS: Attachment[] = [];
+
 function Anchors() {
   return (
     <>
@@ -42,7 +48,8 @@ const PLUS_POSITION: Record<Side, string> = {
  * Only shown while the node can still be linked to something. Clicking it starts link mode.
  */
 function LinkButton({ nodeId }: { nodeId: string }) {
-  const { linkable, linkSourceId, startLink } = useSim();
+  const linkSourceId = useSimSelect((s) => s.linkSourceId);
+  const { canLink, startLink } = useSimActions();
   const anchor = useRef<HTMLSpanElement>(null);
   const [side, setSide] = useState<Side | null>(null);
 
@@ -71,7 +78,8 @@ function LinkButton({ nodeId }: { nodeId: string }) {
     };
   }, []);
 
-  const visible = side !== null && linkable.has(nodeId) && !linkSourceId;
+  // Only asked while the pointer is over the node, so it costs nothing for the rest.
+  const visible = side !== null && !linkSourceId && canLink(nodeId);
   return (
     <>
       <span ref={anchor} hidden />
@@ -101,17 +109,18 @@ function LinkButton({ nodeId }: { nodeId: string }) {
 
 /** How a node looks while another node is choosing what to link to. */
 function useLinkState(id: string): 'source' | 'target' | 'dim' | null {
-  const { linkSourceId, linkTargetIds } = useSim();
-  if (!linkSourceId) return null;
-  if (id === linkSourceId) return 'source';
-  return linkTargetIds.has(id) ? 'target' : 'dim';
+  return useSimSelect((s) => {
+    if (!s.linkSourceId) return null;
+    if (id === s.linkSourceId) return 'source';
+    return s.linkTargetIds.has(id) ? 'target' : 'dim';
+  });
 }
 
 const toolIcon = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, className: 'h-[15px] w-[15px]', 'aria-hidden': true };
 
 /** Floating actions above the selected node: rename, color and delete. */
 function NodeToolbar({ nodeId, color, align = 'center' }: { nodeId: string; color?: ColorId; align?: 'center' | 'left' }) {
-  const { startRename, removeNode, setColor } = useSim();
+  const { startRename, removeNode, setColor } = useSimActions();
   const [palette, setPalette] = useState(false);
   const button = 'flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800';
   return (
@@ -159,10 +168,10 @@ function NodeToolbar({ nodeId, color, align = 'center' }: { nodeId: string; colo
 }
 
 function InlineName({ id, name, className }: { id: string; name: string; className?: string }) {
-  const { renamingId, rename } = useSim();
+  const editing = useSimSelect((s) => s.renamingId === id);
+  const { rename } = useSimActions();
   const [value, setValue] = useState(name);
   const inputRef = useRef<HTMLInputElement>(null);
-  const editing = renamingId === id;
 
   useEffect(() => {
     if (editing) {
@@ -220,53 +229,122 @@ function markRing(mark: TraceMark | undefined): string {
 /* Containers                                                         */
 /* ------------------------------------------------------------------ */
 
+function CollapseToggle({ id, collapsed }: { id: string; collapsed: boolean }) {
+  const { toggleCollapse } = useSimActions();
+  return (
+    <button
+      type="button"
+      title={collapsed ? 'Expand' : 'Collapse'}
+      aria-label={collapsed ? 'Expand' : 'Collapse'}
+      aria-expanded={!collapsed}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation();
+        toggleCollapse(id);
+      }}
+      className="nodrag nopan flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white hover:text-slate-700"
+    >
+      <svg viewBox="0 0 24 24" className={cx('h-4 w-4 transition-transform', collapsed && '-rotate-90')} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M6 9l6 6 6-6" />
+      </svg>
+    </button>
+  );
+}
+
+const KIND_LABEL: Record<string, [string, string]> = {
+  vm: ['VM', 'VMs'],
+  nva: ['NVA', 'NVAs'],
+  privateEndpoint: ['private endpoint', 'private endpoints'],
+  loadBalancer: ['load balancer', 'load balancers'],
+  appGateway: ['app gateway', 'app gateways'],
+  firewall: ['firewall', 'firewalls'],
+  vpnGateway: ['VPN gateway', 'VPN gateways'],
+  erGateway: ['ER gateway', 'ER gateways'],
+  bastion: ['Bastion', 'Bastions'],
+  routeServer: ['Route Server', 'Route Servers'],
+};
+
+/** What a collapsed container holds, e.g. "4 subnets · 100 VMs · 1 load balancer". */
+function CollapsedChips({ summary, showSubnets }: { summary: CollapsedSummary; showSubnets: boolean }) {
+  const parts: string[] = [];
+  if (showSubnets) parts.push(`${summary.subnets} subnet${summary.subnets === 1 ? '' : 's'}`);
+  for (const [kind, count] of summary.kinds) {
+    const label = KIND_LABEL[kind] ?? [kind, kind];
+    parts.push(`${count} ${label[count === 1 ? 0 : 1]}`);
+  }
+  if (parts.length === 0) parts.push('empty');
+  return (
+    <div className="flex flex-wrap gap-1 px-4 pt-2">
+      {parts.map((part) => (
+        <span key={part} className="rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-500 ring-1 ring-slate-200/70">
+          {part}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export const VnetNode = memo(function VnetNode({ id, data, selected }: NodeProps<FlowNode>) {
   const vnet = data as unknown as VnetData;
   const color = colorOf(vnet.color ?? 'sky');
-  const { issueLevels } = useSim();
+  const issue = useSimSelect((s) => s.issueLevels.get(id));
+  const summary = useSimSelect((s) => s.collapsed.get(id));
+  const marked = useSimSelect((s) => s.traceMarks.get(id));
+  const zoomedOut = useZoomedOut();
   const link = useLinkState(id);
-  const issue = issueLevels.get(id);
   return (
     <>
-      <NodeResizer
-        isVisible={selected}
-        minWidth={280}
-        minHeight={180}
-        color={color.accent}
-        handleClassName="netsim-resize-handle"
-        lineClassName="netsim-resize-line"
-      />
+      {!summary && (
+        <NodeResizer
+          isVisible={selected}
+          minWidth={280}
+          minHeight={180}
+          color={color.accent}
+          handleClassName="netsim-resize-handle"
+          lineClassName="netsim-resize-line"
+        />
+      )}
       <div
         className={cx(
-          'relative h-full w-full rounded-[26px] border-[1.5px] transition-[box-shadow,opacity]',
+          'relative h-full w-full rounded-[26px] border-[1.5px]',
+          !zoomedOut && 'transition-[box-shadow,opacity]',
           selected && 'shadow-[0_0_0_4px_rgba(14,165,233,0.12)]',
           link === 'target' && 'netsim-candidate',
-          link === 'dim' && 'opacity-40'
+          link === 'dim' && 'opacity-40',
+          summary && markRing(marked)
         )}
         style={{ background: color.fill, borderColor: `${color.accent}66` }}
       >
         <div className="flex items-center gap-2.5 px-4 pt-3.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white shadow-sm">
+          <span className={cx('flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white', !zoomedOut && 'shadow-sm')}>
             <KindIcon kind="vnet" className="h-5 w-5" />
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <InlineName id={id} name={vnet.name} className="text-[14px] font-bold text-slate-800" />
+              {zoomedOut ? (
+                <span className="truncate text-[22px] font-bold text-slate-800">{vnet.name}</span>
+              ) : (
+                <InlineName id={id} name={vnet.name} className="text-[14px] font-bold text-slate-800" />
+              )}
               {issue && <span className={cx('h-2 w-2 shrink-0 rounded-full', ISSUE_DOT[issue])} />}
             </div>
-            <div className="flex flex-wrap gap-1">
-              {vnet.addressSpaces.map((space) => (
-                <span key={space} className="text-[11.5px] font-medium tabular-nums text-slate-500">
-                  {space}
-                </span>
-              ))}
-              <span className="text-[11.5px] text-slate-400">· {vnet.region}</span>
-            </div>
+            {!zoomedOut && (
+              <div className="flex flex-wrap gap-1">
+                {vnet.addressSpaces.map((space) => (
+                  <span key={space} className="text-[11.5px] font-medium tabular-nums text-slate-500">
+                    {space}
+                  </span>
+                ))}
+                <span className="text-[11.5px] text-slate-400">· {vnet.region}</span>
+              </div>
+            )}
           </div>
+          {!zoomedOut && <CollapseToggle id={id} collapsed={Boolean(summary)} />}
         </div>
+        {summary && <CollapsedChips summary={summary} showSubnets />}
         <Anchors />
-        <LinkButton nodeId={id} />
-        <NodeToolbar nodeId={id} color={vnet.color} align="left" />
+        {!zoomedOut && <LinkButton nodeId={id} />}
+        {!zoomedOut && <NodeToolbar nodeId={id} color={vnet.color} align="left" />}
       </div>
     </>
   );
@@ -280,28 +358,35 @@ const SPECIAL_SUBNET_TINT: Record<string, string> = {
 
 export const SubnetNode = memo(function SubnetNode({ id, data, selected }: NodeProps<FlowNode>) {
   const subnet = data as unknown as SubnetData;
-  const { attachments, issueLevels, removeEdge } = useSim();
-  const attached = attachments.get(id) ?? [];
-  const issue = issueLevels.get(id);
+  const attached = useSimSelect((s) => s.attachments.get(id)) ?? NO_ATTACHMENTS;
+  const issue = useSimSelect((s) => s.issueLevels.get(id));
+  const summary = useSimSelect((s) => s.collapsed.get(id));
+  const marked = useSimSelect((s) => s.traceMarks.get(id));
+  const { removeEdge } = useSimActions();
+  const zoomedOut = useZoomedOut();
   const link = useLinkState(id);
   const color = subnet.color && subnet.color !== 'none' ? colorOf(subnet.color) : null;
   const background = color?.fill ?? SPECIAL_SUBNET_TINT[subnet.name.toLowerCase()] ?? '#ffffff';
   return (
     <>
-      <NodeResizer
-        isVisible={selected}
-        minWidth={190}
-        minHeight={140}
-        color="#0ea5e9"
-        handleClassName="netsim-resize-handle"
-        lineClassName="netsim-resize-line"
-      />
+      {!summary && (
+        <NodeResizer
+          isVisible={selected}
+          minWidth={190}
+          minHeight={140}
+          color="#0ea5e9"
+          handleClassName="netsim-resize-handle"
+          lineClassName="netsim-resize-line"
+        />
+      )}
       <div
         className={cx(
-          'relative h-full w-full rounded-[18px] border bg-white/90 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-[box-shadow,opacity]',
+          'relative h-full w-full rounded-[18px] border bg-white/90',
+          !zoomedOut && 'shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-[box-shadow,opacity]',
           selected ? 'border-sky-300 shadow-[0_0_0_4px_rgba(14,165,233,0.12)]' : 'border-slate-200',
           link === 'target' && 'netsim-candidate',
-          link === 'dim' && 'opacity-40'
+          link === 'dim' && 'opacity-40',
+          summary && markRing(marked)
         )}
         style={{ background, borderColor: color && !selected ? `${color.accent}80` : undefined }}
       >
@@ -309,12 +394,16 @@ export const SubnetNode = memo(function SubnetNode({ id, data, selected }: NodeP
           <KindIcon kind="subnet" className="mt-0.5 h-4 w-4 shrink-0" />
           <div className="min-w-0 flex-1 leading-tight">
             <div className="flex items-center gap-1.5">
-              <InlineName id={id} name={subnet.name} className="text-[12.5px] font-semibold text-slate-700" />
+              {zoomedOut ? (
+                <span className="truncate text-[16px] font-semibold text-slate-700">{subnet.name}</span>
+              ) : (
+                <InlineName id={id} name={subnet.name} className="text-[12.5px] font-semibold text-slate-700" />
+              )}
               {issue && <span className={cx('h-1.5 w-1.5 shrink-0 rounded-full', ISSUE_DOT[issue])} />}
             </div>
-            <span className="text-[11px] tabular-nums text-slate-400">{subnet.cidr}</span>
+            {!zoomedOut && <span className="text-[11px] tabular-nums text-slate-400">{subnet.cidr}</span>}
           </div>
-          {attached.length > 0 && (
+          {!zoomedOut && attached.length > 0 && (
             <div className="flex gap-1">
               {attached.map((item) => (
                 <span
@@ -341,10 +430,16 @@ export const SubnetNode = memo(function SubnetNode({ id, data, selected }: NodeP
               ))}
             </div>
           )}
+          {!zoomedOut && <CollapseToggle id={id} collapsed={Boolean(summary)} />}
         </div>
+        {summary && (
+          <div className="-mx-1">
+            <CollapsedChips summary={summary} showSubnets={false} />
+          </div>
+        )}
         <Anchors />
-        <LinkButton nodeId={id} />
-        <NodeToolbar nodeId={id} color={subnet.color} align="left" />
+        {!zoomedOut && <LinkButton nodeId={id} />}
+        {!zoomedOut && <NodeToolbar nodeId={id} color={subnet.color} align="left" />}
       </div>
     </>
   );
@@ -386,18 +481,40 @@ function subtitle(kind: ResourceKind, data: Record<string, unknown>, internal: b
 export const ResourceNode = memo(function ResourceNode({ id, type, data, selected, parentId }: NodeProps<FlowNode>) {
   const kind = type as ResourceKind;
   const named = data as unknown as DataByKind['vm'] & { color?: ColorId };
-  const { traceMarks, issueLevels } = useSim();
-  const mark = traceMarks.get(id);
-  const issue = issueLevels.get(id);
+  const mark = useSimSelect((s) => s.traceMarks.get(id));
+  const issue = useSimSelect((s) => s.issueLevels.get(id));
+  const zoomedOut = useZoomedOut();
   const link = useLinkState(id);
   const color = named.color && named.color !== 'none' ? colorOf(named.color) : null;
+
+  if (zoomedOut) {
+    // Same footprint as the detailed node, so switching levels never re-measures anything.
+    return (
+      <div className={cx('flex h-[96px] w-[104px] justify-center pt-1', link === 'dim' && 'opacity-35')}>
+        <div
+          className={cx(
+            'relative flex h-[58px] w-[58px] items-center justify-center rounded-[18px] border bg-white',
+            selected ? 'border-sky-400' : 'border-slate-200',
+            link === 'target' && 'netsim-candidate',
+            markRing(mark)
+          )}
+          style={color && !selected ? { borderColor: color.accent, background: color.fill } : undefined}
+        >
+          <KindIcon kind={kind} className="h-8 w-8" />
+          {issue && <span className={cx('absolute -right-1 -top-1 h-3 w-3 rounded-full', ISSUE_DOT[issue])} />}
+          <Anchors />
+        </div>
+      </div>
+    );
+  }
+
   const hasPublicIp =
     (kind === 'loadBalancer' && !parentId) ||
     (kind === 'appGateway' && Boolean(data.publicFrontend)) ||
     ('publicIp' in named && named.publicIp && kind !== 'firewall');
 
   return (
-    <div className={cx('group relative flex w-[104px] flex-col items-center pt-1 transition-opacity', link === 'dim' && 'opacity-35')}>
+    <div className={cx('group relative flex h-[96px] w-[104px] flex-col items-center pt-1 transition-opacity', link === 'dim' && 'opacity-35')}>
       <NodeToolbar nodeId={id} color={named.color} />
       <div
         className={cx(

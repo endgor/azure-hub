@@ -14,7 +14,7 @@
  * subnet, a route table forcing 0.0.0.0/0 to the firewall, an internal load
  * balancer over the web tier, a storage private endpoint in the DNS zone, and
  * the VMs split 30/50/20 % over web/app/data. Peered to the hub with gateway
- * transit.
+ * transit, and using the hub firewall (DNS proxy) as DNS server.
  */
 import { writeFileSync } from 'node:fs';
 import type { AzResource } from '../src/lib/netsim/azure/arm';
@@ -133,6 +133,8 @@ for (let z = 0; z < zones; z++) {
 
   add(group, 'virtualNetworks', vnet, {
     addressSpace: { addressPrefixes: [space] },
+    // DNS through the hub firewall's DNS proxy, so the hub-linked privatelink zone answers.
+    dhcpOptions: { dnsServers: ['10.0.1.4'] },
     subnets,
     virtualNetworkPeerings: [{ name: 'to-hub', properties: { remoteVirtualNetwork: { id: `${HUB_RG}/virtualNetworks/vnet-hub` }, allowForwardedTraffic: true, useRemoteGateways: true } }],
   });
