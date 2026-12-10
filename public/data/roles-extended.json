@@ -34642,7 +34642,8 @@
           "Microsoft.Storage/storageAccounts/storageTaskAssignments/read",
           "Microsoft.Storage/storageAccounts/storageTaskAssignments/write",
           "Microsoft.Storage/storageAccounts/storageTaskAssignments/delete",
-          "Microsoft.Storage/storageAccounts/storageTaskAssignments/reports/read"
+          "Microsoft.Storage/storageAccounts/storageTaskAssignments/reports/read",
+          "Microsoft.StorageActions/storageTasks/read"
         ],
         "condition": null,
         "conditionVersion": null,
@@ -34667,8 +34668,8 @@
     "systemData": null,
     "type": "Microsoft.Authorization/roleDefinitions",
     "updatedBy": null,
-    "updatedOn": "2025-09-15T15:09:06.561177+00:00",
-    "permissionCount": 1010,
+    "updatedOn": "2026-12-09T16:24:49.950318+00:00",
+    "permissionCount": 1011,
     "dataActions": [],
     "notDataActions": []
   },
@@ -41753,7 +41754,13 @@
           "Microsoft.CloudDevicePlatform/sandboxPartners/images/read",
           "Microsoft.CloudDevicePlatform/sandboxPartners/images/write",
           "Microsoft.CloudDevicePlatform/sandboxPartners/volumes/read",
-          "Microsoft.CloudDevicePlatform/sandboxPartners/volumes/write"
+          "Microsoft.CloudDevicePlatform/sandboxPartners/volumes/write",
+          "Microsoft.CloudDevicePlatform/sandboxPartners/workspaces/read",
+          "Microsoft.CloudDevicePlatform/sandboxPartners/workspaces/write",
+          "Microsoft.CloudDevicePlatform/sandboxPartners/sessions/read",
+          "Microsoft.CloudDevicePlatform/sandboxPartners/sessions/write",
+          "Microsoft.CloudDevicePlatform/sandboxPartners/artifacts/read",
+          "Microsoft.CloudDevicePlatform/sandboxPartners/artifacts/write"
         ],
         "notActions": [],
         "notDataActions": []
@@ -41764,8 +41771,8 @@
     "systemData": null,
     "type": "Microsoft.Authorization/roleDefinitions",
     "updatedBy": null,
-    "updatedOn": "2026-08-27T22:30:06.937629+00:00",
-    "permissionCount": 10,
+    "updatedOn": "2026-12-09T16:24:49.950318+00:00",
+    "permissionCount": 16,
     "dataActions": [
       "Microsoft.CloudDevicePlatform/sandboxPartners/sandboxes/read",
       "Microsoft.CloudDevicePlatform/sandboxPartners/sandboxes/write",
@@ -41776,7 +41783,13 @@
       "Microsoft.CloudDevicePlatform/sandboxPartners/images/read",
       "Microsoft.CloudDevicePlatform/sandboxPartners/images/write",
       "Microsoft.CloudDevicePlatform/sandboxPartners/volumes/read",
-      "Microsoft.CloudDevicePlatform/sandboxPartners/volumes/write"
+      "Microsoft.CloudDevicePlatform/sandboxPartners/volumes/write",
+      "Microsoft.CloudDevicePlatform/sandboxPartners/workspaces/read",
+      "Microsoft.CloudDevicePlatform/sandboxPartners/workspaces/write",
+      "Microsoft.CloudDevicePlatform/sandboxPartners/sessions/read",
+      "Microsoft.CloudDevicePlatform/sandboxPartners/sessions/write",
+      "Microsoft.CloudDevicePlatform/sandboxPartners/artifacts/read",
+      "Microsoft.CloudDevicePlatform/sandboxPartners/artifacts/write"
     ],
     "notDataActions": []
   },
@@ -43703,7 +43716,8 @@
           "Microsoft.App/agentSessions/read",
           "Microsoft.App/agentSessions/write",
           "Microsoft.App/agentSessions/delete",
-          "Microsoft.App/agentSessions/provision/action"
+          "Microsoft.App/agentSessions/provision/action",
+          "Microsoft.App/agentSessions/deprovision/action"
         ],
         "condition": null,
         "conditionVersion": null,
@@ -43717,8 +43731,8 @@
     "systemData": null,
     "type": "Microsoft.Authorization/roleDefinitions",
     "updatedBy": null,
-    "updatedOn": "2026-11-05T21:51:57.721865+00:00",
-    "permissionCount": 4,
+    "updatedOn": "2026-12-09T16:24:49.950318+00:00",
+    "permissionCount": 5,
     "dataActions": [],
     "notDataActions": []
   },
