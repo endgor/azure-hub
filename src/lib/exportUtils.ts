@@ -178,11 +178,14 @@ function formatCellValue(value: ExportRow[keyof ExportRow]): string | number {
  * Formats cell values for Markdown table export.
  * Escapes pipe characters and handles null/undefined values.
  */
+export function escapeMarkdownCell(value: string): string {
+  return value.replace(/[\\|]/g, '\\$&');
+}
+
 function formatMarkdownValue(value: ExportRow[keyof ExportRow]): string {
   if (value == null) return '';
   if (typeof value === 'boolean') return value ? 'true' : 'false';
-  // Escape pipe characters to prevent breaking table structure
-  return String(value).replace(/\|/g, '\\|');
+  return escapeMarkdownCell(String(value));
 }
 
 /**
