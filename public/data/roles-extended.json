@@ -44737,5 +44737,98 @@
     "permissionCount": 341.3333333333333,
     "dataActions": [],
     "notDataActions": []
+  },
+  {
+    "assignableScopes": [
+      "/"
+    ],
+    "createdBy": null,
+    "createdOn": "2026-12-10T16:25:13.881465+00:00",
+    "description": "Service Catalog Reader Role to read Microsoft.Mission service catalogs and catalog services. Does not grant access to Template Specs or other resources in the catalog managed resource group; use native Azure roles (for example, Template Spec Reader).",
+    "id": "/subscriptions/1e3d98eb-68e5-482d-81a8-58bde9f2042f/providers/Microsoft.Authorization/roleDefinitions/f50b7c3a-e374-4ba0-8a4b-5fb13a86bd35",
+    "name": "f50b7c3a-e374-4ba0-8a4b-5fb13a86bd35",
+    "permissions": [
+      {
+        "actions": [
+          "Microsoft.Mission/Locations/OperationStatuses/read",
+          "Microsoft.Mission/Operations/read",
+          "Microsoft.Mission/serviceCatalogs/read",
+          "Microsoft.Mission/catalogServices/read",
+          "Microsoft.Authorization/*/read",
+          "Microsoft.Insights/alertRules/read",
+          "Microsoft.Resources/deployments/read",
+          "Microsoft.Resources/subscriptions/read",
+          "Microsoft.Resources/subscriptions/resourceGroups/read",
+          "Microsoft.Resources/subscriptions/resourcegroups/deployments/read",
+          "Microsoft.Resources/subscriptions/operationresults/read",
+          "Microsoft.ResourceHealth/availabilityStatuses/read",
+          "Microsoft.Features/providers/features/read",
+          "Microsoft.Features/features/read"
+        ],
+        "condition": null,
+        "conditionVersion": null,
+        "dataActions": [],
+        "notActions": [],
+        "notDataActions": []
+      }
+    ],
+    "roleName": "Service Catalog Reader Role",
+    "roleType": "BuiltInRole",
+    "systemData": null,
+    "type": "Microsoft.Authorization/roleDefinitions",
+    "updatedBy": null,
+    "updatedOn": "2026-12-10T16:25:13.881465+00:00",
+    "permissionCount": 346.3333333333333,
+    "dataActions": [],
+    "notDataActions": []
+  },
+  {
+    "assignableScopes": [
+      "/"
+    ],
+    "createdBy": null,
+    "createdOn": "2026-12-10T16:25:13.880463+00:00",
+    "description": "Service Catalog Contributor Role to create, update, delete, and read Microsoft.Mission service catalogs and read catalog services. Does not grant access to Template Specs or other resources in the catalog managed resource group; use native Azure roles (for example, Template Spec Contributor).",
+    "id": "/subscriptions/1e3d98eb-68e5-482d-81a8-58bde9f2042f/providers/Microsoft.Authorization/roleDefinitions/24a4f4fe-2e18-4dbe-a77a-c0392e0cf51d",
+    "name": "24a4f4fe-2e18-4dbe-a77a-c0392e0cf51d",
+    "permissions": [
+      {
+        "actions": [
+          "Microsoft.Mission/register/action",
+          "Microsoft.Mission/Locations/OperationStatuses/read",
+          "Microsoft.Mission/Locations/OperationStatuses/write",
+          "Microsoft.Mission/Operations/read",
+          "Microsoft.Mission/serviceCatalogs/read",
+          "Microsoft.Mission/serviceCatalogs/write",
+          "Microsoft.Mission/serviceCatalogs/delete",
+          "Microsoft.Mission/catalogServices/read",
+          "Microsoft.Authorization/*/read",
+          "Microsoft.Insights/alertRules/read",
+          "Microsoft.Resources/deployments/read",
+          "Microsoft.Resources/deployments/write",
+          "Microsoft.Resources/subscriptions/read",
+          "Microsoft.Resources/subscriptions/resourceGroups/read",
+          "Microsoft.Resources/subscriptions/resourcegroups/deployments/read",
+          "Microsoft.Resources/subscriptions/operationresults/read",
+          "Microsoft.ResourceHealth/availabilityStatuses/read",
+          "Microsoft.Features/providers/features/read",
+          "Microsoft.Features/features/read"
+        ],
+        "condition": null,
+        "conditionVersion": null,
+        "dataActions": [],
+        "notActions": [],
+        "notDataActions": []
+      }
+    ],
+    "roleName": "Service Catalog Contributor Role",
+    "roleType": "BuiltInRole",
+    "systemData": null,
+    "type": "Microsoft.Authorization/roleDefinitions",
+    "updatedBy": null,
+    "updatedOn": "2026-12-10T16:25:13.880463+00:00",
+    "permissionCount": 351.3333333333333,
+    "dataActions": [],
+    "notDataActions": []
   }
 ]
