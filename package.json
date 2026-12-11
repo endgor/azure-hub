@@ -36,7 +36,7 @@
     "@opennextjs/cloudflare": "1.20.20",
     "@types/d3-geo": "^3.1.1",
     "@types/topojson-client": "^3.1.5",
-    "@xyflow/react": "12.12.1",
+    "@xyflow/react": "13.0.3",
     "d3-geo": "^3.1.2",
     "exceljs": "^4.4.0",
     "lucide-react": "1.89.0",

@@ -7,13 +7,11 @@ import {
   MiniMap,
   ReactFlow,
   ReactFlowProvider,
-  applyEdgeChanges,
-  applyNodeChanges,
   useReactFlow,
   ViewportPortal,
   type Connection,
-  type EdgeChange,
-  type NodeChange,
+  type EdgeChangeset,
+  type NodeChangeset,
   type OnSelectionChangeParams,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
@@ -457,7 +455,7 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
       future.current = [];
       setHistoryTick((t) => t + 1);
       setLastSavedJson(JSON.stringify(design));
-      setTimeout(() => rf.fitView({ padding: 0.15, duration: 450 }), 60);
+      setTimeout(() => rf.fitView({ padding: '6.521739130434782%', duration: 450 }), 60);
     },
     [rf]
   );
@@ -923,7 +921,8 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
 
   /* ---------------- React Flow handlers ---------------- */
   const onNodesChange = useCallback(
-    (changes: NodeChange<FlowNode>[]) => {
+    (changeset: NodeChangeset<FlowNode>) => {
+      const changes = Array.from(changeset);
       const isResize = changes.some((c) => c.type === 'dimensions' && c.resizing);
       if (isResize && !resizing.current) {
         resizing.current = true;
@@ -932,7 +931,7 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
       if (changes.some((c) => c.type === 'dimensions' && c.resizing === false)) resizing.current = false;
       if (changes.some((c) => c.type === 'remove')) record();
       setNodes((list) => {
-        let next = applyNodeChanges(changes, list);
+        let next = changeset.applyTo(list);
         const removed = changes.filter((c) => c.type === 'remove').map((c) => c.id);
         if (removed.length > 0) {
           const doomed = new Set(removed.flatMap((id) => [id, ...descendantsOf(list, id)]));
@@ -946,9 +945,10 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
   );
 
   const onEdgesChange = useCallback(
-    (changes: EdgeChange<FlowEdge>[]) => {
+    (changeset: EdgeChangeset<FlowEdge>) => {
+      const changes = Array.from(changeset);
       if (changes.some((c) => c.type === 'remove')) record();
-      setEdges((list) => applyEdgeChanges(changes, list));
+      setEdges((list) => changeset.applyTo(list));
     },
     [record]
   );
@@ -1525,6 +1525,8 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
           <main className="netsim-canvas relative min-w-0 flex-1 bg-white" onDragOver={onDragOver} onDrop={onDrop}>
             <ReactFlow<FlowNode, FlowEdge>
               className={linkMode ? 'netsim-linking' : undefined}
+              forceColorMode="light"
+              elevateEdgesOnSelect={false}
               nodesConnectable={false}
               nodes={viewNodes}
               edges={viewEdges}
@@ -1570,7 +1572,7 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
               minZoom={0.03}
               maxZoom={2}
               fitView
-              fitViewOptions={{ padding: 0.2 }}
+              fitViewOptions={{ padding: '8.333333333333334%' }}
               onlyRenderVisibleElements
               proOptions={{ hideAttribution: false }}
             >
@@ -1933,10 +1935,10 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
           .netsim-root .react-flow__node {
             font-family: inherit;
           }
-          .netsim-root .react-flow__pane {
+          .netsim-root .react-flow__pane::before {
             cursor: default;
           }
-          .netsim-root .react-flow__pane.dragging {
+          .netsim-root .react-flow__pane.dragging::before {
             cursor: grabbing;
           }
           .netsim-toolbar {
@@ -1954,7 +1956,7 @@ function SimulatorInner({ teaser = false }: { teaser?: boolean }) {
             opacity: 0 !important;
             pointer-events: none !important;
           }
-          .netsim-root .react-flow.netsim-linking .react-flow__pane {
+          .netsim-root .react-flow.netsim-linking .react-flow__pane::before {
             cursor: crosshair;
           }
           .netsim-anchor {

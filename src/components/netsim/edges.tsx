@@ -4,7 +4,7 @@ import {
   EdgeLabelRenderer,
   getStraightPath,
   useInternalNode,
-  useStore,
+  useViewportStore,
   type EdgeProps,
   type InternalNode,
 } from '@xyflow/react';
@@ -51,7 +51,7 @@ export const FloatingEdge = memo(function FloatingEdge({ id, source, target, typ
   const sourceNode = useInternalNode(source);
   const targetNode = useInternalNode(target);
   const hovered = useSimSelect((s) => s.hoveredEdgeId === id);
-  const zoomedOut = useStore((s) => s.transform[2] < DETAIL_ZOOM);
+  const zoomedOut = useViewportStore((s) => s.transform[2] < DETAIL_ZOOM);
   const { setHoveredEdge, removeEdge } = useSimActions();
   if (!sourceNode || !targetNode) return null;
   const showControls = selected || hovered;
