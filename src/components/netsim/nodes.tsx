@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { Handle, NodeResizer, Position, useStore, type NodeProps } from '@xyflow/react';
+import { Handle, NodeResizer, Position, useViewportStore, type NodeProps } from '@xyflow/react';
 import { COLORS, colorOf } from '@/lib/netsim/colors';
 import type {
   ColorId,
@@ -21,7 +21,7 @@ import { cx, KindIcon } from './ui';
  */
 /** Below this zoom, nodes drop labels, shadows and hover affordances so thousands of them stay cheap to draw. */
 export const DETAIL_ZOOM = 0.45;
-const useZoomedOut = () => useStore((s) => s.transform[2] < DETAIL_ZOOM);
+const useZoomedOut = () => useViewportStore((s) => s.transform[2] < DETAIL_ZOOM);
 
 const NO_ATTACHMENTS: Attachment[] = [];
 
