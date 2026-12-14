@@ -23595,6 +23595,74 @@
       "/"
     ],
     "createdBy": null,
+    "createdOn": "2024-04-04T19:38:42.987907+00:00",
+    "description": "Create, read, and modify Workspace and job data. Make Workspace Data Contributor role assignments.",
+    "id": "/subscriptions/1e3d98eb-68e5-482d-81a8-58bde9f2042f/providers/Microsoft.Authorization/roleDefinitions/30b3bcf2-670a-4bdc-8669-7e0ae0c0dfda",
+    "name": "30b3bcf2-670a-4bdc-8669-7e0ae0c0dfda",
+    "permissions": [
+      {
+        "actions": [
+          "Microsoft.ResourceHealth/availabilityStatuses/read",
+          "Microsoft.Authorization/*/read",
+          "Microsoft.Insights/alertRules/*",
+          "Microsoft.Resources/deployments/*",
+          "Microsoft.Quantum/Workspaces/*",
+          "Microsoft.Quantum/suiteOffers/*",
+          "Microsoft.Quantum/locations/*",
+          "Microsoft.Resources/subscriptions/resourceGroups/read",
+          "Microsoft.Resources/subscriptions/resourceGroups/write",
+          "Microsoft.Resources/subscriptions/read",
+          "Microsoft.Management/managementGroups/read",
+          "Microsoft.Support/*"
+        ],
+        "condition": null,
+        "conditionVersion": null,
+        "dataActions": [
+          "Microsoft.Quantum/Workspaces/*",
+          "Microsoft.Quantum/suiteOffers/*"
+        ],
+        "notActions": [],
+        "notDataActions": []
+      },
+      {
+        "actions": [
+          "Microsoft.Authorization/roleAssignments/write"
+        ],
+        "condition": "@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals{c1410b24-3e69-4857-8f86-4d0a2e603250}",
+        "conditionVersion": "2.0",
+        "dataActions": [],
+        "notActions": [],
+        "notDataActions": []
+      },
+      {
+        "actions": [
+          "Microsoft.Authorization/roleAssignments/delete"
+        ],
+        "condition": "@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals{c1410b24-3e69-4857-8f86-4d0a2e603250}",
+        "conditionVersion": "2.0",
+        "dataActions": [],
+        "notActions": [],
+        "notDataActions": []
+      }
+    ],
+    "roleName": "Quantum Workspace Owner",
+    "roleType": "BuiltInRole",
+    "systemData": null,
+    "type": "Microsoft.Authorization/roleDefinitions",
+    "updatedBy": null,
+    "updatedOn": "2026-10-22T23:11:05.832938+00:00",
+    "permissionCount": 3173.666666666667,
+    "dataActions": [
+      "Microsoft.Quantum/Workspaces/*",
+      "Microsoft.Quantum/suiteOffers/*"
+    ],
+    "notDataActions": []
+  },
+  {
+    "assignableScopes": [
+      "/"
+    ],
+    "createdBy": null,
     "createdOn": "2024-04-05T18:15:51.998487+00:00",
     "description": "Create and execute sessions in a sessionPool",
     "id": "/subscriptions/1e3d98eb-68e5-482d-81a8-58bde9f2042f/providers/Microsoft.Authorization/roleDefinitions/0fb8eba5-a2bb-4abe-b1c1-49dfad359bb0",
