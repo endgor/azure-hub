@@ -35182,14 +35182,20 @@
           "Microsoft.AzureResilienceManagement/recoveryPlans/reprotect/action",
           "Microsoft.AzureResilienceManagement/recoveryPlans/testFailover/action",
           "Microsoft.AzureResilienceManagement/recoveryPlans/testFailoverCleanup/action",
+          "Microsoft.AzureResilienceManagement/recoveryPlans/restore/action",
+          "Microsoft.AzureResilienceManagement/recoveryPlans/fetchRecoveryPoints/action",
           "Microsoft.AzureResilienceManagement/recoveryPlans/validateForOperation/action",
           "Microsoft.AzureResilienceManagement/recoveryPlans/validateForFailover/action",
           "Microsoft.AzureResilienceManagement/recoveryPlans/validateForFailoverCommit/action",
           "Microsoft.AzureResilienceManagement/recoveryPlans/validateForReprotect/action",
           "Microsoft.AzureResilienceManagement/recoveryPlans/validateForTestFailover/action",
           "Microsoft.AzureResilienceManagement/recoveryPlans/validateForTestFailoverCleanup/action",
+          "Microsoft.AzureResilienceManagement/recoveryPlans/validateForRestore/action",
           "Microsoft.AzureResilienceManagement/recoveryPlans/updateResources/action",
           "Microsoft.AzureResilienceManagement/recoveryPlans/recoveryResources/read",
+          "Microsoft.AzureResilienceManagement/recoveryPlans/recoveryConfigProfiles/read",
+          "Microsoft.AzureResilienceManagement/recoveryPlans/recoveryConfigProfiles/write",
+          "Microsoft.AzureResilienceManagement/recoveryPlans/recoveryConfigProfiles/delete",
           "Microsoft.AzureResilienceManagement/recoveryPlans/recoveryJobs/read",
           "Microsoft.AzureResilienceManagement/recoveryPlans/recoveryJobs/cancel/action",
           "Microsoft.AzureResilienceManagement/recoveryPlans/recoveryJobs/resume/action",
@@ -35222,8 +35228,8 @@
     "systemData": null,
     "type": "Microsoft.Authorization/roleDefinitions",
     "updatedBy": null,
-    "updatedOn": "2026-10-14T16:35:13.771225+00:00",
-    "permissionCount": 703.6666666666666,
+    "updatedOn": "2026-12-15T16:08:01.754552+00:00",
+    "permissionCount": 709.6666666666666,
     "dataActions": [],
     "notDataActions": []
   },
@@ -44896,6 +44902,175 @@
     "updatedBy": null,
     "updatedOn": "2026-12-09T16:24:50.063331+00:00",
     "permissionCount": 346.3333333333333,
+    "dataActions": [],
+    "notDataActions": []
+  },
+  {
+    "assignableScopes": [
+      "/"
+    ],
+    "createdBy": null,
+    "createdOn": "2026-12-14T16:07:18.762282+00:00",
+    "description": "Process health data in E&M service API",
+    "id": "/subscriptions/1e3d98eb-68e5-482d-81a8-58bde9f2042f/providers/Microsoft.Authorization/roleDefinitions/2f17ac47-730e-4810-8197-62fe6f215cdf",
+    "name": "2f17ac47-730e-4810-8197-62fe6f215cdf",
+    "permissions": [
+      {
+        "actions": [],
+        "condition": null,
+        "conditionVersion": null,
+        "dataActions": [
+          "Microsoft.HealthBot/healthBots/AIActions/EAndM/Process/Action"
+        ],
+        "notActions": [],
+        "notDataActions": []
+      }
+    ],
+    "roleName": "EAndM Data User",
+    "roleType": "BuiltInRole",
+    "systemData": null,
+    "type": "Microsoft.Authorization/roleDefinitions",
+    "updatedBy": null,
+    "updatedOn": "2026-12-14T16:07:18.762282+00:00",
+    "permissionCount": 1,
+    "dataActions": [
+      "Microsoft.HealthBot/healthBots/AIActions/EAndM/Process/Action"
+    ],
+    "notDataActions": []
+  },
+  {
+    "assignableScopes": [
+      "/"
+    ],
+    "createdBy": null,
+    "createdOn": "2026-12-14T16:07:19.321003+00:00",
+    "description": "Allows read access to Azure Storage blob metadata snapshots and journals in the $metadata container.",
+    "id": "/subscriptions/1e3d98eb-68e5-482d-81a8-58bde9f2042f/providers/Microsoft.Authorization/roleDefinitions/00a52efa-d2d5-4132-af96-c9dc04ee336d",
+    "name": "00a52efa-d2d5-4132-af96-c9dc04ee336d",
+    "permissions": [
+      {
+        "actions": [],
+        "condition": null,
+        "conditionVersion": null,
+        "dataActions": [
+          "Microsoft.Storage/storageAccounts/blobServices/metadata/snapshot/read",
+          "Microsoft.Storage/storageAccounts/blobServices/metadata/journal/read"
+        ],
+        "notActions": [],
+        "notDataActions": []
+      }
+    ],
+    "roleName": "Storage Blob Metadata Reader",
+    "roleType": "BuiltInRole",
+    "systemData": null,
+    "type": "Microsoft.Authorization/roleDefinitions",
+    "updatedBy": null,
+    "updatedOn": "2026-12-14T16:07:19.321003+00:00",
+    "permissionCount": 2,
+    "dataActions": [
+      "Microsoft.Storage/storageAccounts/blobServices/metadata/snapshot/read",
+      "Microsoft.Storage/storageAccounts/blobServices/metadata/journal/read"
+    ],
+    "notDataActions": []
+  },
+  {
+    "assignableScopes": [
+      "/"
+    ],
+    "createdBy": null,
+    "createdOn": "2026-12-15T16:08:00.535413+00:00",
+    "description": "Lets you manage InfinityDB accounts and their resources. This role is in preview and subject to change.",
+    "id": "/subscriptions/1e3d98eb-68e5-482d-81a8-58bde9f2042f/providers/Microsoft.Authorization/roleDefinitions/287c0c12-5d8d-46da-abcf-790489280b65",
+    "name": "287c0c12-5d8d-46da-abcf-790489280b65",
+    "permissions": [
+      {
+        "actions": [
+          "Microsoft.InfinityDB/checkNameAvailability/action",
+          "Microsoft.InfinityDB/accounts/read",
+          "Microsoft.InfinityDB/accounts/write",
+          "Microsoft.InfinityDB/accounts/delete",
+          "Microsoft.InfinityDB/accounts/availableRegions/read",
+          "Microsoft.InfinityDB/accounts/databases/read",
+          "Microsoft.InfinityDB/accounts/databases/write",
+          "Microsoft.InfinityDB/accounts/databases/delete",
+          "Microsoft.InfinityDB/accounts/databases/listCredentials/action",
+          "Microsoft.InfinityDB/accounts/integrations/read",
+          "Microsoft.InfinityDB/accounts/integrations/write",
+          "Microsoft.InfinityDB/accounts/integrations/delete",
+          "Microsoft.InfinityDB/accounts/integrations/describeStream/action",
+          "Microsoft.InfinityDB/accounts/integrations/listFiles/action",
+          "Microsoft.InfinityDB/accounts/integrationTypes/read",
+          "Microsoft.InfinityDB/accounts/integrationTypes/write",
+          "Microsoft.InfinityDB/accounts/integrationTypes/delete",
+          "Microsoft.InfinityDB/accounts/presets/read",
+          "Microsoft.InfinityDB/accounts/presets/write",
+          "Microsoft.InfinityDB/accounts/presets/delete",
+          "Microsoft.InfinityDB/accounts/presets/execute/action",
+          "Microsoft.InfinityDB/accounts/presetTypes/read",
+          "Microsoft.InfinityDB/accounts/presetTypes/write",
+          "Microsoft.InfinityDB/accounts/presetTypes/delete",
+          "Microsoft.InfinityDB/locations/operationStatuses/read",
+          "Microsoft.InfinityDB/operations/read",
+          "Microsoft.InfinityDB/regions/read",
+          "Microsoft.Resources/deployments/*",
+          "Microsoft.Resources/subscriptions/resourceGroups/read"
+        ],
+        "condition": null,
+        "conditionVersion": null,
+        "dataActions": [],
+        "notActions": [],
+        "notDataActions": []
+      }
+    ],
+    "roleName": "InfinityDB Contributor",
+    "roleType": "BuiltInRole",
+    "systemData": null,
+    "type": "Microsoft.Authorization/roleDefinitions",
+    "updatedBy": null,
+    "updatedOn": "2026-12-15T16:08:00.535413+00:00",
+    "permissionCount": 361.3333333333333,
+    "dataActions": [],
+    "notDataActions": []
+  },
+  {
+    "assignableScopes": [
+      "/"
+    ],
+    "createdBy": null,
+    "createdOn": "2026-12-15T16:08:00.535413+00:00",
+    "description": "Lets you view InfinityDB accounts and their resources. This role is in preview and subject to change.",
+    "id": "/subscriptions/1e3d98eb-68e5-482d-81a8-58bde9f2042f/providers/Microsoft.Authorization/roleDefinitions/d42fe596-4efd-4a5a-b557-8e5f423013cb",
+    "name": "d42fe596-4efd-4a5a-b557-8e5f423013cb",
+    "permissions": [
+      {
+        "actions": [
+          "Microsoft.InfinityDB/accounts/read",
+          "Microsoft.InfinityDB/accounts/availableRegions/read",
+          "Microsoft.InfinityDB/accounts/databases/read",
+          "Microsoft.InfinityDB/accounts/integrations/read",
+          "Microsoft.InfinityDB/accounts/integrationTypes/read",
+          "Microsoft.InfinityDB/accounts/presets/read",
+          "Microsoft.InfinityDB/accounts/presetTypes/read",
+          "Microsoft.InfinityDB/locations/operationStatuses/read",
+          "Microsoft.InfinityDB/operations/read",
+          "Microsoft.InfinityDB/regions/read",
+          "Microsoft.Resources/deployments/read",
+          "Microsoft.Resources/subscriptions/resourceGroups/read"
+        ],
+        "condition": null,
+        "conditionVersion": null,
+        "dataActions": [],
+        "notActions": [],
+        "notDataActions": []
+      }
+    ],
+    "roleName": "InfinityDB Reader",
+    "roleType": "BuiltInRole",
+    "systemData": null,
+    "type": "Microsoft.Authorization/roleDefinitions",
+    "updatedBy": null,
+    "updatedOn": "2026-12-15T16:08:00.535413+00:00",
+    "permissionCount": 12,
     "dataActions": [],
     "notDataActions": []
   }
