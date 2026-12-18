@@ -100,8 +100,10 @@ function isThrottled(): boolean {
 
 /** A 429 pauses every worker, not just the one that received it. */
 async function waitForThrottlePause(): Promise<void> {
-  const wait = throttle.pausedUntil - Date.now();
-  if (wait > 0) await sleep(wait);
+  for (let wait = throttle.pausedUntil - Date.now(); wait > 0; wait = throttle.pausedUntil - Date.now()) {
+    await sleep(Math.min(wait, Math.max(HARD_DEADLINE - Date.now(), 0)));
+    if (Date.now() >= HARD_DEADLINE) return;
+  }
 }
 
 /**
@@ -116,9 +118,17 @@ async function fetchWithRetry(url: string): Promise<RetailPriceResponse> {
   for (;;) {
     await waitForThrottlePause();
 
+    const remaining = HARD_DEADLINE - Date.now();
+    if (remaining <= 0) {
+      throw new Error(`Retail API request abandoned at the time budget${lastError ? `: ${String(lastError)}` : ''}`);
+    }
+
     let wait: number;
     try {
-      const response = await fetch(url, { headers: { 'User-Agent': USER_AGENT } });
+      const response = await fetch(url, {
+        headers: { 'User-Agent': USER_AGENT },
+        signal: AbortSignal.timeout(remaining)
+      });
 
       if (response.status === 429 || response.status >= 500) {
         lastError = new Error(`${response.status} ${response.statusText}`);
