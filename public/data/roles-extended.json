@@ -11605,7 +11605,22 @@
           "Microsoft.CognitiveServices/accounts/Language/*/projects/delete",
           "Microsoft.CognitiveServices/accounts/Language/*/projects/deployments/write",
           "Microsoft.CognitiveServices/accounts/Language/*/projects/deployments/delete",
-          "Microsoft.CognitiveServices/accounts/Language/*/projects/deployments/swap/action"
+          "Microsoft.CognitiveServices/accounts/Language/*/projects/deployments/swap/action",
+          "Microsoft.CognitiveServices/accounts/LanguageAuthoring/projects/delete",
+          "Microsoft.CognitiveServices/accounts/ConversationalLanguageUnderstanding/projects/delete",
+          "Microsoft.CognitiveServices/accounts/ConversationalLanguageUnderstanding/projects/models/delete",
+          "Microsoft.CognitiveServices/accounts/Language/analyze-text/projects/models/delete",
+          "Microsoft.CognitiveServices/accounts/Language/analyze-conversations/projects/models/delete",
+          "Microsoft.CognitiveServices/accounts/Language/analyze-text/projects/deployments/delete-from-resources/action",
+          "Microsoft.CognitiveServices/accounts/Language/analyze-conversations/projects/deployments/delete-from-resources/action",
+          "Microsoft.CognitiveServices/accounts/Language/analyze-text/projects/resources/assign/action",
+          "Microsoft.CognitiveServices/accounts/Language/analyze-conversations/projects/resources/assign/action",
+          "Microsoft.CognitiveServices/accounts/Language/analyze-text/projects/resources/unassign/action",
+          "Microsoft.CognitiveServices/accounts/Language/analyze-conversations/projects/resources/unassign/action",
+          "Microsoft.CognitiveServices/accounts/Language/analyze-text/projects/authorize-copy/action",
+          "Microsoft.CognitiveServices/accounts/Language/analyze-conversations/projects/authorize-copy/action",
+          "Microsoft.CognitiveServices/accounts/Language/analyze-text/projects/exported-models/delete",
+          "Microsoft.CognitiveServices/accounts/Language/analyze-conversations/projects/exported-models/delete"
         ]
       }
     ],
@@ -11614,8 +11629,8 @@
     "systemData": null,
     "type": "Microsoft.Authorization/roleDefinitions",
     "updatedBy": null,
-    "updatedOn": "2022-03-29T22:15:08.290446+00:00",
-    "permissionCount": 1331.8333333333333,
+    "updatedOn": "2026-12-17T23:47:25.413174+00:00",
+    "permissionCount": 1324.3333333333333,
     "dataActions": [
       "Microsoft.CognitiveServices/accounts/LanguageAuthoring/*",
       "Microsoft.CognitiveServices/accounts/ConversationalLanguageUnderstanding/*",
@@ -11629,7 +11644,22 @@
       "Microsoft.CognitiveServices/accounts/Language/*/projects/delete",
       "Microsoft.CognitiveServices/accounts/Language/*/projects/deployments/write",
       "Microsoft.CognitiveServices/accounts/Language/*/projects/deployments/delete",
-      "Microsoft.CognitiveServices/accounts/Language/*/projects/deployments/swap/action"
+      "Microsoft.CognitiveServices/accounts/Language/*/projects/deployments/swap/action",
+      "Microsoft.CognitiveServices/accounts/LanguageAuthoring/projects/delete",
+      "Microsoft.CognitiveServices/accounts/ConversationalLanguageUnderstanding/projects/delete",
+      "Microsoft.CognitiveServices/accounts/ConversationalLanguageUnderstanding/projects/models/delete",
+      "Microsoft.CognitiveServices/accounts/Language/analyze-text/projects/models/delete",
+      "Microsoft.CognitiveServices/accounts/Language/analyze-conversations/projects/models/delete",
+      "Microsoft.CognitiveServices/accounts/Language/analyze-text/projects/deployments/delete-from-resources/action",
+      "Microsoft.CognitiveServices/accounts/Language/analyze-conversations/projects/deployments/delete-from-resources/action",
+      "Microsoft.CognitiveServices/accounts/Language/analyze-text/projects/resources/assign/action",
+      "Microsoft.CognitiveServices/accounts/Language/analyze-conversations/projects/resources/assign/action",
+      "Microsoft.CognitiveServices/accounts/Language/analyze-text/projects/resources/unassign/action",
+      "Microsoft.CognitiveServices/accounts/Language/analyze-conversations/projects/resources/unassign/action",
+      "Microsoft.CognitiveServices/accounts/Language/analyze-text/projects/authorize-copy/action",
+      "Microsoft.CognitiveServices/accounts/Language/analyze-conversations/projects/authorize-copy/action",
+      "Microsoft.CognitiveServices/accounts/Language/analyze-text/projects/exported-models/delete",
+      "Microsoft.CognitiveServices/accounts/Language/analyze-conversations/projects/exported-models/delete"
     ]
   },
   {
