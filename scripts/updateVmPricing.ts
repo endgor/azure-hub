@@ -81,43 +81,95 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/**
- * The Retail API throttles a full sweep, so 429 gets a much longer backoff than a
- * transport error and honours Retry-After when the response carries one.
- */
-async function fetchWithRetry(url: string, attempts = 7): Promise<RetailPriceResponse> {
-  let lastError: unknown;
+/** Minutes after which no new region is started; the run then exits cleanly with what it has. */
+const BUDGET_MINUTES = Number(process.env.VM_PRICING_BUDGET_MINUTES) || 120;
+const START_TIME = Date.now();
+const SOFT_DEADLINE = START_TIME + BUDGET_MINUTES * 60_000;
+const HARD_DEADLINE = SOFT_DEADLINE + 20 * 60_000;
 
-  for (let attempt = 1; attempt <= attempts; attempt++) {
+const MAX_THROTTLED_ATTEMPTS = 10;
+const MAX_ERROR_ATTEMPTS = 7;
+const MAX_THROTTLE_WAIT_MS = 300_000;
+const THROTTLE_WINDOW_MS = 5 * 60_000;
+
+const throttle = { count: 0, waitedMs: 0, lastAt: 0, pausedUntil: 0 };
+
+function isThrottled(): boolean {
+  return Date.now() - throttle.lastAt < THROTTLE_WINDOW_MS;
+}
+
+/** A 429 pauses every worker, not just the one that received it. */
+async function waitForThrottlePause(): Promise<void> {
+  for (let wait = throttle.pausedUntil - Date.now(); wait > 0; wait = throttle.pausedUntil - Date.now()) {
+    await sleep(Math.min(wait, Math.max(HARD_DEADLINE - Date.now(), 0)));
+    if (Date.now() >= HARD_DEADLINE) return;
+  }
+}
+
+/**
+ * The Retail API throttles a full sweep, so 429 gets its own, longer retry budget and
+ * honours Retry-After. Waits never run past the hard deadline.
+ */
+async function fetchWithRetry(url: string): Promise<RetailPriceResponse> {
+  let lastError: unknown;
+  let throttledAttempts = 0;
+  let errorAttempts = 0;
+
+  for (;;) {
+    await waitForThrottlePause();
+
+    const remaining = HARD_DEADLINE - Date.now();
+    if (remaining <= 0) {
+      throw new Error(`Retail API request abandoned at the time budget${lastError ? `: ${String(lastError)}` : ''}`);
+    }
+
+    let wait: number;
     try {
-      const response = await fetch(url, { headers: { 'User-Agent': USER_AGENT } });
+      const response = await fetch(url, {
+        headers: { 'User-Agent': USER_AGENT },
+        signal: AbortSignal.timeout(remaining)
+      });
 
       if (response.status === 429 || response.status >= 500) {
-        const retryAfter = Number(response.headers.get('retry-after'));
-        const wait = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 5000 * 2 ** (attempt - 1);
         lastError = new Error(`${response.status} ${response.statusText}`);
+        throttledAttempts++;
+        if (throttledAttempts >= MAX_THROTTLED_ATTEMPTS) break;
 
-        if (attempt === attempts) break;
-        logDebug(`  throttled (${response.status}), waiting ${wait}ms before retry ${attempt}/${attempts - 1}`);
-        await sleep(Math.min(wait, 120_000));
-        continue;
-      }
+        const retryAfter = Number(response.headers.get('retry-after'));
+        wait = Math.min(
+          Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 10_000 * 2 ** (throttledAttempts - 1),
+          MAX_THROTTLE_WAIT_MS
+        );
 
-      if (!response.ok) {
+        if (response.status === 429) {
+          throttle.count++;
+          throttle.lastAt = Date.now();
+          throttle.pausedUntil = Math.max(throttle.pausedUntil, Date.now() + wait);
+        }
+        logDebug(`  throttled (${response.status}), waiting ${wait}ms before retry ${throttledAttempts}`);
+      } else if (!response.ok) {
         throw new Error(`${response.status} ${response.statusText}`);
+      } else {
+        return (await response.json()) as RetailPriceResponse;
       }
-
-      return (await response.json()) as RetailPriceResponse;
     } catch (error) {
       lastError = error;
-      if (attempt === attempts) break;
-      const delay = 1000 * 2 ** (attempt - 1);
-      logDebug(`  retry ${attempt}/${attempts - 1} in ${delay}ms: ${String(error)}`);
-      await sleep(delay);
+      errorAttempts++;
+      if (errorAttempts >= MAX_ERROR_ATTEMPTS) break;
+      wait = 1000 * 2 ** (errorAttempts - 1);
+      logDebug(`  retry ${errorAttempts} in ${wait}ms: ${String(error)}`);
     }
+
+    if (Date.now() + wait > HARD_DEADLINE) {
+      throw new Error(`Retail API request abandoned at the time budget: ${String(lastError)}`);
+    }
+    throttle.waitedMs += wait;
+    await sleep(wait);
   }
 
-  throw new Error(`Retail API request failed after ${attempts} attempts: ${String(lastError)}`);
+  throw new Error(
+    `Retail API request failed after ${throttledAttempts + errorAttempts} attempts: ${String(lastError)}`
+  );
 }
 
 function buildUrl(filter: string, currency: string): string {
@@ -396,67 +448,114 @@ async function updateVmPricing(): Promise<void> {
   const incompleteRegions: string[] = [];
 
   console.info(`\nFetching ${BASE_CURRENCY} prices for ${regionNames.length} regions (${CONCURRENCY} at a time)...`);
+  console.info(`  Time budget: ${BUDGET_MINUTES} minutes`);
   let completed = 0;
+  const refreshed = new Set<string>();
+  const failedRegions = new Map<string, string>();
 
-  const queue = [...regionNames];
-  const worker = async (): Promise<void> => {
-    for (;;) {
-      const region = queue.shift();
-      if (!region) return;
+  const fetchRegion = async (region: string): Promise<void> => {
+    // Paging a whole region (16k+ rows) intermittently drops a page, so the sweep is
+    // split by priceType and any gap is filled by merging another pass.
+    const items: RetailPriceItem[] = [];
+    let prices: Record<string, PackedVmPrices> = {};
+    let missing = 0;
 
-      // Paging a whole region (16k+ rows) intermittently drops a page, so the sweep is
-      // split by priceType and any gap is filled by merging another pass.
-      const items: RetailPriceItem[] = [];
-      let prices: Record<string, PackedVmPrices> = {};
-      let missing = 0;
-
-      for (let pass = 1; pass <= 3; pass++) {
-        for (const priceType of ['Consumption', 'Reservation', 'DevTestConsumption']) {
-          items.push(
-            ...(await fetchAllPages(
-              `serviceName eq 'Virtual Machines' and armRegionName eq '${region}' and priceType eq '${priceType}'`,
-              BASE_CURRENCY
-            ))
-          );
-        }
-
-        // A spot rate with no pay-as-you-go rate cannot exist, so it marks a lost row.
-        prices = packRegionPrices(items, pass === 1 ? duplicateConflicts : []);
-        missing = Object.values(prices).filter((row) => row[FIELD_INDEX.lspot] && !row[FIELD_INDEX.lpayg]).length;
-        if (missing === 0) break;
-
-        logDebug(`  ${region}: ${missing} incomplete SKUs after pass ${pass}, refetching`);
+    for (let pass = 1; pass <= 3; pass++) {
+      for (const priceType of ['Consumption', 'Reservation', 'DevTestConsumption']) {
+        items.push(
+          ...(await fetchAllPages(
+            `serviceName eq 'Virtual Machines' and armRegionName eq '${region}' and priceType eq '${priceType}'`,
+            BASE_CURRENCY
+          ))
+        );
       }
 
-      if (missing > 0) {
-        incompleteRegions.push(`${region} (${missing})`);
-      }
+      // A spot rate with no pay-as-you-go rate cannot exist, so it marks a lost row.
+      prices = packRegionPrices(items, pass === 1 ? duplicateConflicts : []);
+      missing = Object.values(prices).filter((row) => row[FIELD_INDEX.lspot] && !row[FIELD_INDEX.lpayg]).length;
+      if (missing === 0) break;
 
-      for (const sku of Object.keys(prices)) {
-        allSkus.add(sku);
-      }
+      logDebug(`  ${region}: ${missing} incomplete SKUs after pass ${pass}, refetching`);
+    }
 
-      writeJson(path.join(DATA_DIR, 'prices', `${region}.json`), {
-        region,
-        currency: BASE_CURRENCY,
-        lastUpdated,
-        prices
-      });
+    if (missing > 0) {
+      incompleteRegions.push(`${region} (${missing})`);
+    }
 
-      completed++;
-      console.info(
-        `  [${String(completed).padStart(2)}/${regionNames.length}] ${region.padEnd(20)} ${String(Object.keys(prices).length).padStart(5)} SKUs from ${items.length} meters`
-      );
+    for (const sku of Object.keys(prices)) {
+      allSkus.add(sku);
+    }
+
+    writeJson(path.join(DATA_DIR, 'prices', `${region}.json`), {
+      region,
+      currency: BASE_CURRENCY,
+      lastUpdated,
+      prices
+    });
+    refreshed.add(region);
+    failedRegions.delete(region);
+
+    completed++;
+    console.info(
+      `  [${String(completed).padStart(2)}/${regionNames.length}] ${region.padEnd(20)} ${String(Object.keys(prices).length).padStart(5)} SKUs from ${items.length} meters`
+    );
+  };
+
+  const tryRegion = async (region: string): Promise<void> => {
+    try {
+      await fetchRegion(region);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      failedRegions.set(region, message);
+      console.warn(`  ${region}: failed, keeping its previous prices — ${message}`);
     }
   };
 
-  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  const queue = [...regionNames];
+  const worker = async (id: number): Promise<void> => {
+    for (;;) {
+      // While the API is throttling, only the first worker keeps going.
+      while (id > 0 && isThrottled() && queue.length > 0 && Date.now() < SOFT_DEADLINE) {
+        await sleep(10_000);
+      }
+      if (Date.now() >= SOFT_DEADLINE) return;
+      const region = queue.shift();
+      if (!region) return;
+      await tryRegion(region);
+    }
+  };
+
+  await Promise.all(Array.from({ length: CONCURRENCY }, (_, id) => worker(id)));
+
+  if (failedRegions.size > 0 && Date.now() < SOFT_DEADLINE) {
+    console.info(`\nRetrying ${failedRegions.size} failed region(s) one at a time after a 2 minute cooldown...`);
+    await sleep(120_000);
+    for (const region of [...failedRegions.keys()]) {
+      if (Date.now() >= SOFT_DEADLINE) break;
+      await tryRegion(region);
+    }
+  }
+
+  const skipped = regionNames.filter((name) => !refreshed.has(name) && !failedRegions.has(name));
+  const stale = regionNames.filter((name) => !refreshed.has(name));
+
+  // Regions kept from an earlier run still count towards the catalogue.
+  for (const region of stale) {
+    const filePath = path.join(DATA_DIR, 'prices', `${region}.json`);
+    if (!fs.existsSync(filePath)) continue;
+    const previous = JSON.parse(fs.readFileSync(filePath, 'utf8')) as { prices: Record<string, unknown> };
+    for (const sku of Object.keys(previous.prices)) allSkus.add(sku);
+  }
+
+  const publishedRegions = regionNames.filter((name) =>
+    fs.existsSync(path.join(DATA_DIR, 'prices', `${name}.json`))
+  );
 
   const index = {
     lastUpdated,
     baseCurrency: BASE_CURRENCY,
     currencies: rates,
-    regions: regionNames.map((name) => {
+    regions: publishedRegions.map((name) => {
       const info = getArmRegionInfo(name);
       return {
         name,
@@ -494,10 +593,26 @@ async function updateVmPricing(): Promise<void> {
     }
   }
 
+  const minutes = ((Date.now() - START_TIME) / 60_000).toFixed(1);
   console.info(
-    `\nWrote ${regionNames.length} regions in ${BASE_CURRENCY}, ${rates.length} currency rates, ${allSkus.size} distinct SKUs`
+    `\nThrottling: ${throttle.count} x 429, ${(throttle.waitedMs / 60_000).toFixed(1)} minutes of retry waits across workers, ${minutes} minutes total`
+  );
+
+  console.info(
+    `\nRefreshed ${refreshed.size} of ${regionNames.length} regions in ${BASE_CURRENCY}, ${rates.length} currency rates, ${allSkus.size} distinct SKUs`
   );
   console.info(`Output: ${DATA_DIR}`);
+
+  if (stale.length > 0) {
+    const details = [
+      ...[...failedRegions].map(([region, message]) => `${region}: ${message}`),
+      ...skipped.map((region) => `${region}: not started within the ${BUDGET_MINUTES} minute budget`)
+    ];
+    throw new Error(
+      `${stale.length} region(s) kept their previous prices:\n  ${details.join('\n  ')}`
+    );
+  }
+
   console.info('VM pricing update complete.');
 }
 
