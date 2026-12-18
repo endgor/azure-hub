@@ -7,6 +7,10 @@ on:
   workflow_dispatch:
     # Allow manual triggering
 
+concurrency:
+  group: update-azure-data
+  cancel-in-progress: false
+
 # This workflow updates both Azure IP ranges and RBAC role definitions.
 # Each fetch step may fail on its own: whatever succeeded is still committed and
 # deployed, and the final step turns the run red so the failure is not missed.
@@ -20,6 +24,7 @@ on:
 jobs:
   update-azure-data:
     runs-on: ubuntu-latest
+    timeout-minutes: 240
     permissions:
       contents: write  # This is crucial for allowing the workflow to push changes
       actions: write   # Needed to dispatch the Cloudflare deploy workflow after pushing
@@ -57,6 +62,7 @@ jobs:
       - name: Update Azure VM pricing data
         id: vm-pricing
         continue-on-error: true
+        timeout-minutes: 150
         run: npm run update-vm-pricing
 
       - name: Update Azure RBAC data
@@ -119,7 +125,7 @@ jobs:
         if: |
           steps.ip.outcome == 'failure' ||
           steps.dns.outcome == 'failure' ||
-          steps.vm-pricing.outcome == 'failure' ||
+          steps.vm-pricing.outcome != 'success' ||
           steps.rbac.outcome == 'failure' ||
           steps.vm-specs.outcome == 'failure'
         run: |
