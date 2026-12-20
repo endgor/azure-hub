@@ -167,7 +167,7 @@ export function toCliRoleRecord(item: ArmRoleDefinition): CliRoleRecord {
     createdBy: properties.createdBy ?? null,
     createdOn: toCliTimestamp(properties.createdOn),
     description: properties.description ?? '',
-    id: item.id,
+    id: item.id.replace(/^\/subscriptions\/[^/]+/, ''),
     name: item.name,
     permissions: (properties.permissions ?? []).map((permission) => ({
       actions: permission.actions ?? [],

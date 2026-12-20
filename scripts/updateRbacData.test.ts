@@ -94,6 +94,7 @@ describe('toCliRoleRecord', () => {
       properties: { roleName: 'Minimal', type: 'BuiltInRole', permissions: [{ actions: ['a/read'] }] },
     }) as unknown as Record<string, unknown>;
 
+    expect(mapped.id).toBe('/providers/Microsoft.Authorization/roleDefinitions/abc');
     expect(mapped.description).toBe('');
     expect(mapped.assignableScopes).toEqual([]);
     expect(mapped.createdBy).toBeNull();
