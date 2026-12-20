@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="public/logo-icon.png" alt="Azure Hub" width="120">
+  <img src="public/logo.svg" alt="Azure Hub" width="120">
   <h1>Azure Hub</h1>
 </div>
 
