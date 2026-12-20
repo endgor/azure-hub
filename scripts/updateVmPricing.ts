@@ -87,6 +87,9 @@ const START_TIME = Date.now();
 const SOFT_DEADLINE = START_TIME + BUDGET_MINUTES * 60_000;
 const HARD_DEADLINE = SOFT_DEADLINE + 20 * 60_000;
 
+/** A region kept from an earlier run fails the update only once its prices are older than this. */
+const MAX_STALE_DAYS = Number(process.env.VM_PRICING_MAX_STALE_DAYS) || 3;
+
 const MAX_THROTTLED_ATTEMPTS = 10;
 const MAX_ERROR_ATTEMPTS = 7;
 const MAX_THROTTLE_WAIT_MS = 300_000;
@@ -170,6 +173,17 @@ async function fetchWithRetry(url: string): Promise<RetailPriceResponse> {
   throw new Error(
     `Retail API request failed after ${throttledAttempts + errorAttempts} attempts: ${String(lastError)}`
   );
+}
+
+function readPreviousLastUpdated(region: string): string | null {
+  const filePath = path.join(DATA_DIR, 'prices', `${region}.json`);
+  if (!fs.existsSync(filePath)) return null;
+  try {
+    const { lastUpdated } = JSON.parse(fs.readFileSync(filePath, 'utf8')) as { lastUpdated?: string };
+    return lastUpdated ?? null;
+  } catch {
+    return null;
+  }
 }
 
 function buildUrl(filter: string, currency: string): string {
@@ -511,7 +525,11 @@ async function updateVmPricing(): Promise<void> {
     }
   };
 
-  const queue = [...regionNames];
+  const previousLastUpdated = new Map(regionNames.map((name) => [name, readPreviousLastUpdated(name)]));
+  // Throttling means a run may not finish, so the stalest regions go first and every region gets its turn.
+  const queue = [...regionNames].sort((a, b) =>
+    (previousLastUpdated.get(a) ?? '').localeCompare(previousLastUpdated.get(b) ?? '')
+  );
   const worker = async (id: number): Promise<void> => {
     for (;;) {
       // While the API is throttling, only the first worker keeps going.
@@ -536,7 +554,6 @@ async function updateVmPricing(): Promise<void> {
     }
   }
 
-  const skipped = regionNames.filter((name) => !refreshed.has(name) && !failedRegions.has(name));
   const stale = regionNames.filter((name) => !refreshed.has(name));
 
   // Regions kept from an earlier run still count towards the catalogue.
@@ -604,13 +621,21 @@ async function updateVmPricing(): Promise<void> {
   console.info(`Output: ${DATA_DIR}`);
 
   if (stale.length > 0) {
-    const details = [
-      ...[...failedRegions].map(([region, message]) => `${region}: ${message}`),
-      ...skipped.map((region) => `${region}: not started within the ${BUDGET_MINUTES} minute budget`)
-    ];
-    throw new Error(
-      `${stale.length} region(s) kept their previous prices:\n  ${details.join('\n  ')}`
-    );
+    const describe = (region: string) => {
+      const reason = failedRegions.get(region) ?? `not started within the ${BUDGET_MINUTES} minute budget`;
+      return `${region} (last updated ${previousLastUpdated.get(region) ?? 'never'}): ${reason}`;
+    };
+    const cutoff = new Date(Date.now() - MAX_STALE_DAYS * 86_400_000).toISOString().slice(0, 10);
+    const tooOld = stale.filter((region) => (previousLastUpdated.get(region) ?? '') < cutoff);
+
+    if (tooOld.length > 0) {
+      throw new Error(
+        `${tooOld.length} region(s) have prices older than ${MAX_STALE_DAYS} days:\n  ${tooOld.map(describe).join('\n  ')}`
+      );
+    }
+
+    console.warn(`\nWARNING: ${stale.length} region(s) kept their previous prices and go first next run:`);
+    console.warn(`  ${stale.map(describe).join('\n  ')}`);
   }
 
   console.info('VM pricing update complete.');
