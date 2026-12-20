@@ -75,8 +75,8 @@ This repository is configured to deploy to Cloudflare Workers using OpenNext.
 
 - Production Worker: `azure-hub`
 - Preview Worker: `azure-hub-preview`
-- Runtime config: [wrangler.jsonc](/Users/ender/Repos/personal/azure-hub/wrangler.jsonc)
-- OpenNext config: [open-next.config.ts](/Users/ender/Repos/personal/azure-hub/open-next.config.ts)
+- Runtime config: [wrangler.jsonc](wrangler.jsonc)
+- OpenNext config: [open-next.config.ts](open-next.config.ts)
 
 GitHub Actions deploys:
 
