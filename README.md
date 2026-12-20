@@ -88,6 +88,8 @@ Required GitHub secrets:
 - `CLOUDFLARE_API_TOKEN`
 - `CLOUDFLARE_ACCOUNT_ID`
 
+The nightly **Update Azure Data** workflow runs on a self-hosted runner labelled `azure-data`, because the Azure Retail Prices API throttles GitHub-hosted runners too hard for the VM pricing sweep to finish. Dispatch it with `runner: ubuntu-latest` if that runner is offline.
+
 Runtime secrets such as `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID`, `RESEND_API_KEY`, and `INDEXNOW_SECRET` should be configured in Cloudflare for each Worker environment before go-live.
 
 ## Data Sources
