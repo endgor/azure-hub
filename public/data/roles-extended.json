@@ -27086,6 +27086,7 @@
         ],
         "notActions": [],
         "notDataActions": [
+          "Microsoft.CognitiveServices/accounts/AIServices/agents/endpoints/UserIdentityImpersonation/action",
           "Microsoft.CognitiveServices/accounts/OpenAI/fine-tunes-deployments/write",
           "Microsoft.CognitiveServices/accounts/AIServices/fine_tuning_deployments/write"
         ]
@@ -27096,12 +27097,13 @@
     "systemData": null,
     "type": "Microsoft.Authorization/roleDefinitions",
     "updatedBy": null,
-    "updatedOn": "2026-07-15T15:31:08.996101+00:00",
-    "permissionCount": 499,
+    "updatedOn": "2026-12-21T16:15:13.865022+00:00",
+    "permissionCount": 498.5,
     "dataActions": [
       "Microsoft.CognitiveServices/*"
     ],
     "notDataActions": [
+      "Microsoft.CognitiveServices/accounts/AIServices/agents/endpoints/UserIdentityImpersonation/action",
       "Microsoft.CognitiveServices/accounts/OpenAI/fine-tunes-deployments/write",
       "Microsoft.CognitiveServices/accounts/AIServices/fine_tuning_deployments/write"
     ]
@@ -45102,6 +45104,105 @@
     "updatedOn": "2026-12-16T16:22:57.806180+00:00",
     "permissionCount": 12,
     "dataActions": [],
+    "notDataActions": []
+  },
+  {
+    "assignableScopes": [
+      "/"
+    ],
+    "createdBy": null,
+    "createdOn": "2026-12-21T16:15:13.864025+00:00",
+    "description": "Allows an approved service identity to invoke Usage Operations Precheck api.",
+    "id": "/providers/Microsoft.Authorization/roleDefinitions/1d18a0dd-a07b-4dd8-97f7-53ae3de5b894",
+    "name": "1d18a0dd-a07b-4dd8-97f7-53ae3de5b894",
+    "permissions": [
+      {
+        "actions": [],
+        "condition": null,
+        "conditionVersion": null,
+        "dataActions": [
+          "Microsoft.UsageBilling/accounts/usageoperations/precheck/action"
+        ],
+        "notActions": [],
+        "notDataActions": []
+      }
+    ],
+    "roleName": "ORO Usage Operations Precheck Operator",
+    "roleType": "BuiltInRole",
+    "systemData": null,
+    "type": "Microsoft.Authorization/roleDefinitions",
+    "updatedBy": null,
+    "updatedOn": "2026-12-21T16:15:13.864025+00:00",
+    "permissionCount": 1,
+    "dataActions": [
+      "Microsoft.UsageBilling/accounts/usageoperations/precheck/action"
+    ],
+    "notDataActions": []
+  },
+  {
+    "assignableScopes": [
+      "/"
+    ],
+    "createdBy": null,
+    "createdOn": "2026-12-21T16:15:13.864025+00:00",
+    "description": "Authorize Storage Discovery to collect insights from the assigned scope when configuring a workspace root. Does not grant insight reading, workspace management, or access to Storage data.",
+    "id": "/providers/Microsoft.Authorization/roleDefinitions/6178c21c-f767-47db-955b-c05330d6e6aa",
+    "name": "6178c21c-f767-47db-955b-c05330d6e6aa",
+    "permissions": [
+      {
+        "actions": [],
+        "condition": null,
+        "conditionVersion": null,
+        "dataActions": [
+          "Microsoft.StorageDiscovery/insights/collect/action"
+        ],
+        "notActions": [],
+        "notDataActions": []
+      }
+    ],
+    "roleName": "Storage Discovery Insights Data Collector",
+    "roleType": "BuiltInRole",
+    "systemData": null,
+    "type": "Microsoft.Authorization/roleDefinitions",
+    "updatedBy": null,
+    "updatedOn": "2026-12-21T16:15:13.864025+00:00",
+    "permissionCount": 1,
+    "dataActions": [
+      "Microsoft.StorageDiscovery/insights/collect/action"
+    ],
+    "notDataActions": []
+  },
+  {
+    "assignableScopes": [
+      "/"
+    ],
+    "createdBy": null,
+    "createdOn": "2026-12-21T16:15:13.864025+00:00",
+    "description": "Read insights from a Storage Discovery workspace. Does not grant workspace management, collection configuration, or access to Storage data.",
+    "id": "/providers/Microsoft.Authorization/roleDefinitions/7c009428-7dd2-4018-998e-c8adbf9c0635",
+    "name": "7c009428-7dd2-4018-998e-c8adbf9c0635",
+    "permissions": [
+      {
+        "actions": [],
+        "condition": null,
+        "conditionVersion": null,
+        "dataActions": [
+          "Microsoft.StorageDiscovery/insights/read"
+        ],
+        "notActions": [],
+        "notDataActions": []
+      }
+    ],
+    "roleName": "Storage Discovery Insights Data Reader",
+    "roleType": "BuiltInRole",
+    "systemData": null,
+    "type": "Microsoft.Authorization/roleDefinitions",
+    "updatedBy": null,
+    "updatedOn": "2026-12-21T16:15:13.864025+00:00",
+    "permissionCount": 1,
+    "dataActions": [
+      "Microsoft.StorageDiscovery/insights/read"
+    ],
     "notDataActions": []
   }
 ]
