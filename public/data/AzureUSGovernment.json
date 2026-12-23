@@ -1,5 +1,5 @@
 {
-  "changeNumber": 423,
+  "changeNumber": 424,
   "cloud": "AzureGovernment",
   "values": [
     {
@@ -1617,7 +1617,7 @@
       "name": "AzureManagedGrafana",
       "id": "AzureManagedGrafana",
       "properties": {
-        "changeNumber": 4,
+        "changeNumber": 5,
         "region": "",
         "regionId": 0,
         "platform": "Azure",
@@ -1637,6 +1637,7 @@
           "2001:489a:3103:3::82/128",
           "2001:489a:3103:8::e4/126",
           "2001:489a:3103:8::100/124",
+          "2001:489a:3103:f::760/125",
           "2001:489a:3403:2::268/127",
           "2001:489a:3403:2::26a/128",
           "2001:489a:3604:3::35/128",

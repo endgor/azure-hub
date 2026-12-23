@@ -5494,8 +5494,6 @@
           "Microsoft.HybridCompute/gateways/read",
           "Microsoft.HybridCompute/privateLinkScopes/read",
           "Microsoft.GuestConfiguration/guestConfigurationAssignments/read",
-          "Microsoft.Insights/dataCollectionRuleAssociations/write",
-          "Microsoft.Insights/dataCollectionRuleAssociations/delete",
           "Microsoft.Insights/dataCollectionRuleAssociations/read",
           "Microsoft.HybridCompute/machines/addExtensions/action"
         ],
@@ -5511,8 +5509,8 @@
     "systemData": null,
     "type": "Microsoft.Authorization/roleDefinitions",
     "updatedBy": null,
-    "updatedOn": "2025-04-28T15:13:49.525444+00:00",
-    "permissionCount": 11,
+    "updatedOn": "2026-12-22T16:22:51.803795+00:00",
+    "permissionCount": 9,
     "dataActions": [],
     "notDataActions": []
   },
