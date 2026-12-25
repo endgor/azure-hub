@@ -13,6 +13,7 @@ import {
   hostCapacity,
   hostCapacityByType
 } from '@/lib/subnet';
+import ScrollFade from '@/components/shared/ScrollFade';
 
 interface RenderableRow extends LeafSubnet {
   isLockedVNetParent: boolean;
@@ -103,7 +104,7 @@ export default function SubnetTable({
   const tableMinWidth = FIXED_COLUMNS_WIDTH + joinColumnCount * MIN_JOIN_COLUMN_WIDTH;
 
   return (
-    <div className="mt-4 overflow-x-auto">
+    <ScrollFade className="mt-4">
       <table
         className={`w-full border-collapse text-sm text-slate-700 dark:text-slate-300 transition ${
           resetPulse ? 'animate-[pulse_0.6s_ease-in-out_1]' : ''
@@ -571,6 +572,6 @@ export default function SubnetTable({
           })}
         </tbody>
       </table>
-    </div>
+    </ScrollFade>
   );
 }

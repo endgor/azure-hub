@@ -3,6 +3,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import type { AzureIpAddress } from '@/types/azure';
 import { getServiceTagPath } from '@/lib/serviceTagUrl';
+import ScrollFade from '@/components/shared/ScrollFade';
 import { cellChip, cellChipAccent, cellMuted, tableBody, tableCell, tableClass, tableHeadCell, tableHeadRow, tableRow } from './shared/tableStyles';
 import { prepareDataForExport, exportToCSV, exportToExcel, exportToMarkdown, generateFilename } from '@/lib/exportUtils';
 import { CLOUD_LABELS } from '@/lib/cloudConstants';
@@ -174,7 +175,7 @@ export default function IpLookupResults({ results, query }: IpLookupResultsProps
           <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
             {additional.length} Additional {additional.length === 1 ? 'Match' : 'Matches'}
           </h3>
-          <div className="surface overflow-x-auto p-2">
+          <ScrollFade surface>
             <table className={`w-full text-left ${tableClass}`}>
               <thead>
                 <tr className={tableHeadRow}>
@@ -213,7 +214,7 @@ export default function IpLookupResults({ results, query }: IpLookupResultsProps
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollFade>
         </div>
       )}
     </div>

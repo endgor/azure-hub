@@ -6,7 +6,8 @@ import { formatHourly, formatMonthly, formatNumber, formatPercent } from '@/lib/
 import type { VmRow, VmSortDirection, VmSortKey } from '@/hooks/vmPricing/useVmFilters';
 import type { VmCurrency, VmPriceMode } from '@/types/vmPricing';
 import type { VmPriceDisplay } from './VmPricingControls';
-import { tableBody, tableClass, tableHeadCellCompact, tableHeadRow, tableShell, tableRowStriped, tableRowSelected } from '@/components/shared/tableStyles';
+import ScrollFade from '@/components/shared/ScrollFade';
+import { tableBody, tableClass, tableHeadCellCompact, tableHeadRow, tableRowStriped, tableRowSelected } from '@/components/shared/tableStyles';
 
 interface Column {
   key: VmSortKey | null;
@@ -113,7 +114,7 @@ export default function VmPricingTable({
 
   return (
     <div className="space-y-3">
-      <div className={tableShell}>
+      <ScrollFade surface>
         <table className={tableClass}>
           <thead>
             <tr className={tableHeadRow}>
@@ -275,7 +276,7 @@ export default function VmPricingTable({
             })}
           </tbody>
         </table>
-      </div>
+      </ScrollFade>
 
       {visibleCount < rows.length && (
         <div className="flex items-center justify-center gap-3 text-sm">

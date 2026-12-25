@@ -4,6 +4,7 @@ import { exportEntraIdRolesToCSV, exportEntraIdRolesToExcel, exportEntraIdRolesT
 
 import ExportMenu, { type ExportOption } from '@/components/shared/ExportMenu';
 import { pluralize } from '@/lib/filenameUtils';
+import ScrollFade from '@/components/shared/ScrollFade';
 import { tableBody, tableHeadCell, tableHeadRow, tableRow } from '@/components/shared/tableStyles';
 import PermissionList from '@/components/shared/PermissionList';
 import PermissionSummaryBar from '@/components/shared/PermissionSummaryBar';
@@ -186,7 +187,7 @@ export default function EntraIdRolePermissionsTable({ roles }: EntraIdRolePermis
 
       {/* Table */}
       <div className="hidden overflow-hidden rounded-xl bg-white dark:bg-slate-900 md:block">
-        <div className="overflow-x-auto">
+        <ScrollFade>
           <table className="w-full text-left text-sm">
             <thead>
               <tr className={tableHeadRow}>
@@ -241,7 +242,7 @@ export default function EntraIdRolePermissionsTable({ roles }: EntraIdRolePermis
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollFade>
       </div>
 
       {/* Legend */}

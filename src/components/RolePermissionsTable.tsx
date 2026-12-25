@@ -5,6 +5,7 @@ import { isPrivilegedRole } from '@/config/privilegedRoles';
 import ExportMenu, { type ExportOption } from '@/components/shared/ExportMenu';
 import { getFlattenedPermissions } from '@/lib/utils/permissionFlattener';
 import { pluralize } from '@/lib/filenameUtils';
+import ScrollFade from '@/components/shared/ScrollFade';
 import { tableBody, tableHeadCell, tableHeadRow, tableRow } from '@/components/shared/tableStyles';
 import PermissionList from '@/components/shared/PermissionList';
 
@@ -273,7 +274,7 @@ export default function RolePermissionsTable({ roles }: RolePermissionsTableProp
 
       {/* Table */}
       <div className="hidden overflow-hidden rounded-xl bg-white dark:bg-slate-900 md:block">
-        <div className="overflow-x-auto">
+        <ScrollFade>
           <table className="w-full text-left text-sm table-fixed">
             <colgroup>
               <col className="w-52" />
@@ -340,7 +341,7 @@ export default function RolePermissionsTable({ roles }: RolePermissionsTableProp
               })}
             </tbody>
           </table>
-        </div>
+        </ScrollFade>
       </div>
 
     </div>

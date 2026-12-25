@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { formatHourly, formatNumber } from '@/lib/vmPricing/pricing';
-import { tableBody, tableClass, tableHeadCellCompact, tableHeadRow, tableShell, tableRowStriped } from '@/components/shared/tableStyles';
+import ScrollFade from '@/components/shared/ScrollFade';
+import { tableBody, tableClass, tableHeadCellCompact, tableHeadRow, tableRowStriped } from '@/components/shared/tableStyles';
 
 /** Trimmed row for the build-time default view; the full VmRow would bloat the page data. */
 export interface VmStaticRow {
@@ -33,7 +34,7 @@ export default function VmPricingStaticTable({ rows, caption, totalCount }: VmPr
         {caption} — the {rows.length} cheapest of {totalCount.toLocaleString('en-US')} priced sizes. Change region,
         operating system or pricing model in the interactive table.
       </p>
-      <div className={tableShell}>
+      <ScrollFade surface>
         <table className={tableClass}>
           <thead>
             <tr className={tableHeadRow}>
@@ -88,7 +89,7 @@ export default function VmPricingStaticTable({ rows, caption, totalCount }: VmPr
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollFade>
     </div>
   );
 }

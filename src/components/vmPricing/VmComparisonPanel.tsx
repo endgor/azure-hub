@@ -5,7 +5,8 @@ import { formatHourly, formatMonthly, formatNumber, formatPercent, resolvePrice,
 import type { VmRow } from '@/hooks/vmPricing/useVmFilters';
 import type { VmCurrency, VmOperatingSystem, VmPriceMode } from '@/types/vmPricing';
 import type { VmPriceDisplay } from './VmPricingControls';
-import { tableBody, tableClass, tableRowSelected, tableRowStriped, tableShell } from '@/components/shared/tableStyles';
+import ScrollFade from '@/components/shared/ScrollFade';
+import { tableBody, tableClass, tableRowSelected, tableRowStriped } from '@/components/shared/tableStyles';
 
 interface VmComparisonPanelProps {
   rows: VmRow[];
@@ -302,7 +303,7 @@ export default function VmComparisonPanel({
         </div>
       )}
 
-      <div className={tableShell}>
+      <ScrollFade surface>
         <table className={tableClass}>
           <thead>
             <tr>
@@ -451,7 +452,7 @@ export default function VmComparisonPanel({
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollFade>
     </section>
   );
 }
