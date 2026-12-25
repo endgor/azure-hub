@@ -32,7 +32,7 @@
     "gsc-stats": "ts-node --project tsconfig.node.json scripts/gscStats.ts"
   },
   "dependencies": {
-    "@azure/msal-browser": "^5.31.2",
+    "@azure/msal-browser": "^5.32.0",
     "@opennextjs/cloudflare": "1.21.2",
     "@types/d3-geo": "^3.1.1",
     "@types/topojson-client": "^3.1.5",
