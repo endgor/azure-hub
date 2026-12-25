@@ -33,7 +33,7 @@
   },
   "dependencies": {
     "@azure/msal-browser": "^5.31.2",
-    "@opennextjs/cloudflare": "1.21.1",
+    "@opennextjs/cloudflare": "1.21.2",
     "@types/d3-geo": "^3.1.1",
     "@types/topojson-client": "^3.1.5",
     "@xyflow/react": "13.1.0",
