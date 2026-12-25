@@ -33,14 +33,14 @@
   },
   "dependencies": {
     "@azure/msal-browser": "^5.31.2",
-    "@opennextjs/cloudflare": "1.21.0",
+    "@opennextjs/cloudflare": "1.21.1",
     "@types/d3-geo": "^3.1.1",
     "@types/topojson-client": "^3.1.5",
-    "@xyflow/react": "13.0.3",
+    "@xyflow/react": "13.1.0",
     "d3-geo": "^3.1.2",
     "exceljs": "^4.4.0",
-    "lucide-react": "1.92.0",
-    "next": "16.5.1",
+    "lucide-react": "1.94.0",
+    "next": "16.5.3",
     "papaparse": "^5.7.2",
     "react": "^19.2.8",
     "react-dom": "^19.3.1",
@@ -59,7 +59,7 @@
   },
   "devDependencies": {
     "@azure/identity": "^4.14.1",
-    "@next/bundle-analyzer": "16.5.1",
+    "@next/bundle-analyzer": "16.5.3",
     "@squinch/pack-azure": "0.27.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@tailwindcss/typography": "^0.5.20",
@@ -80,7 +80,7 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.76.0",
     "vitest": "^5.1.2",
-    "wrangler": "^4.173.1"
+    "wrangler": "^4.175.0"
   },
   "overrides": {
     "postcss": "^8.5.26",
