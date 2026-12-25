@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react';
+import { Fragment, useState, useCallback, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import type { AzureIpAddress } from '@/types/azure';
@@ -130,10 +130,16 @@ export default function IpLookupResults({ results, query }: IpLookupResultsProps
           </div>
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">Service Tag</p>
-            <p className="mt-0.5 break-words text-sm font-medium">
-              <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-sky-500" />
-              <Link href={getServiceTagPath(primary.serviceTagId)} className="text-sky-600 hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300">
-                {primary.serviceTagId}
+            <p className="mt-0.5 flex items-baseline gap-1.5 text-sm font-medium">
+              <span className="h-2 w-2 shrink-0 -translate-y-px rounded-full bg-sky-500" />
+              <Link href={getServiceTagPath(primary.serviceTagId)} className="min-w-0 break-words text-sky-600 hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300">
+                {/* Let long tags wrap after a dot rather than mid-word */}
+                {primary.serviceTagId.split('.').map((part, i) => (
+                  <Fragment key={i}>
+                    {i > 0 && <>.<wbr /></>}
+                    {part}
+                  </Fragment>
+                ))}
               </Link>
             </p>
           </div>

@@ -26,6 +26,9 @@ interface ExportMenuProps {
   iconOnly?: boolean;
 }
 
+const MENU_WIDTH = 192; // w-48
+const VIEWPORT_MARGIN = 8;
+
 const DownloadIcon = () => <Download aria-hidden="true" strokeWidth={2} className="h-4 w-4" />;
 
 export default function ExportMenu({
@@ -37,9 +40,23 @@ export default function ExportMenu({
   iconOnly = false
 }: ExportMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
+  // Offset from the button's left edge, or null to right-align with the button.
+  const [menuLeft, setMenuLeft] = useState<number | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useClickOutside(dropdownRef as React.RefObject<HTMLElement>, () => setIsOpen(false), isOpen);
+
+  const toggleMenu = () => {
+    const rect = dropdownRef.current?.getBoundingClientRect();
+    if (!isOpen && rect) {
+      // On narrow screens the button can wrap to the left of its row, where a
+      // right-aligned menu would open past the left edge of the viewport.
+      const overflowsLeft = rect.right - MENU_WIDTH < VIEWPORT_MARGIN;
+      const maxLeft = document.documentElement.clientWidth - MENU_WIDTH - VIEWPORT_MARGIN;
+      setMenuLeft(overflowsLeft ? Math.min(rect.left, maxLeft) - rect.left : null);
+    }
+    setIsOpen(!isOpen);
+  };
 
   const handleOptionClick = async (option: ExportOption) => {
     setIsOpen(false);
@@ -65,7 +82,7 @@ export default function ExportMenu({
         {iconOnly ? (
           <button
             type="button"
-            onClick={() => setIsOpen(!isOpen)}
+            onClick={toggleMenu}
             disabled={isDisabled || isExporting}
             aria-expanded={isOpen}
             aria-haspopup="true"
@@ -91,7 +108,7 @@ export default function ExportMenu({
             icon={<DownloadIcon />}
             isLoading={isExporting}
             disabled={isDisabled}
-            onClick={() => setIsOpen(!isOpen)}
+            onClick={toggleMenu}
             aria-expanded={isOpen}
             aria-haspopup="true"
             title={isDisabled ? disabledHint : undefined}
@@ -101,7 +118,10 @@ export default function ExportMenu({
         )}
 
         {isOpen && (
-          <div className="absolute right-0 z-20 mt-2 w-48 origin-top-right animate-pop-in rounded-3xl bg-[var(--surface-bg)] p-1.5 shadow-soft-lg">
+          <div
+            style={menuLeft === null ? undefined : { left: menuLeft }}
+            className={`absolute z-20 mt-2 w-48 ${menuLeft === null ? 'right-0 origin-top-right' : 'origin-top-left'} animate-pop-in rounded-3xl bg-[var(--surface-bg)] p-1.5 shadow-soft-lg`}
+          >
             {options.map((option) => (
               <button
                 key={option.format}
