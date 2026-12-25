@@ -414,7 +414,7 @@ export default function SubnetCalculatorPage(): ReactElement {
         </div>
 
         {/* Network Input Form */}
-        <div data-tour="subnet-network" className="rounded-xl bg-white p-6 dark:bg-slate-900">
+        <div data-tour="subnet-network" className="rounded-xl bg-white p-5 sm:p-6 dark:bg-slate-900">
           <form
             onSubmit={handleApplyNetwork}
             className="grid w-full grid-cols-1 gap-4 sm:grid-cols-[240px_160px_minmax(0,1fr)] sm:items-end"
@@ -478,15 +478,15 @@ export default function SubnetCalculatorPage(): ReactElement {
               </div>
             </label>
 
-            <div className="flex items-center gap-3">
-              <Button type="submit" size="md">
+            <div className="flex items-center gap-2 sm:gap-3">
+              <Button type="submit" size="md" className="max-sm:grow max-sm:px-2.5">
                 Go
               </Button>
-              <Button type="button" variant="subtle" size="md" icon={<ResetIcon />} disabled={!hasChangesToReset} onClick={handleReset}>
+              <Button type="button" variant="subtle" size="md" icon={<ResetIcon />} disabled={!hasChangesToReset} onClick={handleReset} className="max-sm:grow max-sm:px-2.5">
                 Reset
               </Button>
-              <Button type="button" variant="subtle" size="md" icon={<TemplateIcon />} onClick={() => setIsTemplateDialogOpen(true)} data-tour="subnet-template">
-                Start from template
+              <Button type="button" variant="subtle" size="md" icon={<TemplateIcon />} onClick={() => setIsTemplateDialogOpen(true)} data-tour="subnet-template" className="max-sm:grow max-sm:px-2.5">
+                Templates
               </Button>
             </div>
           </form>
