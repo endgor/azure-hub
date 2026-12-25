@@ -11,7 +11,8 @@ import LoadingSpinner from '@/components/shared/LoadingSpinner';
 import ErrorBox from '@/components/shared/ErrorBox';
 import FilterChip from '@/components/shared/FilterChip';
 import LastUpdated from '@/components/shared/LastUpdated';
-import { cellChip, cellChipAccent, cellMono, cellPrimary, tableBody, tableCell, tableClass, tableHeadCell, tableHeadRow, tableRow, tableShell } from '@/components/shared/tableStyles';
+import ScrollFade from '@/components/shared/ScrollFade';
+import { cellChip, cellChipAccent, cellMono, cellPrimary, tableBody, tableCell, tableClass, tableHeadCell, tableHeadRow, tableRow } from '@/components/shared/tableStyles';
 import { copyToClipboard } from '@/lib/clipboard';
 
 interface DnsZoneEntry {
@@ -354,7 +355,7 @@ export default function PrivateDnsZones() {
                         />
                       )}
                     </div>
-                    <div className={tableShell}>
+                    <ScrollFade surface>
                       <table className={`w-full min-w-[62rem] ${tableClass}`}>
                         <thead>
                           <tr className={tableHeadRow}>
@@ -449,7 +450,7 @@ export default function PrivateDnsZones() {
                           })}
                         </tbody>
                       </table>
-                    </div>
+                    </ScrollFade>
                   </div>
                 ))}
               </div>

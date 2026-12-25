@@ -1,4 +1,5 @@
 import { useState, type ReactElement } from 'react';
+import ScrollFade from '@/components/shared/ScrollFade';
 import { tableBody, tableHeadCellCompact, tableHeadRow, tableRowStriped } from '@/components/shared/tableStyles';
 
 interface SubnetRecommendation {
@@ -52,7 +53,7 @@ export default function RecommendedSizes(): ReactElement {
 
       {isOpen && (
         <div className="mt-3 overflow-hidden rounded-xl bg-white dark:bg-slate-900">
-          <div className="overflow-x-auto">
+          <ScrollFade>
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className={tableHeadRow}>
@@ -83,7 +84,7 @@ export default function RecommendedSizes(): ReactElement {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollFade>
         </div>
       )}
     </div>

@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { AzureFileMetadata } from '../types/azure';
-import { tableBody, tableCell, tableClass, tableHeadCell, tableHeadRow, tableRow, tableShell } from '@/components/shared/tableStyles';
+import ScrollFade from '@/components/shared/ScrollFade';
+import { tableBody, tableCell, tableClass, tableHeadCell, tableHeadRow, tableRow } from '@/components/shared/tableStyles';
 
 interface DefinitionsTableProps {
   metadata: AzureFileMetadata[];
@@ -36,7 +37,7 @@ const DefinitionsTable = memo(function DefinitionsTable({ metadata }: Definition
   };
 
   return (
-    <div className={tableShell}>
+    <ScrollFade surface>
       <table className={`${tableClass} text-slate-600 dark:text-slate-300`}>
         <thead>
           <tr className={tableHeadRow}>
@@ -70,7 +71,7 @@ const DefinitionsTable = memo(function DefinitionsTable({ metadata }: Definition
             ))}
         </tbody>
       </table>
-    </div>
+    </ScrollFade>
   );
 });
 

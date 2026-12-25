@@ -2,11 +2,9 @@
  * Shared table style constants so every data table across the site reads the same:
  * a soft raised surface, muted uppercase headers, and rounded row highlights on hover.
  *
+ * Wrap the table in <ScrollFade surface> for the card and sideways scrolling.
  * Use the compact variants for dense tables with many columns.
  */
-
-/** Scroll container that carries the table's surface */
-export const tableShell = 'overflow-x-auto surface p-2';
 
 /** The <table> itself */
 export const tableClass = 'min-w-full text-sm';
