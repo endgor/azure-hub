@@ -90,6 +90,12 @@ const HARD_DEADLINE = SOFT_DEADLINE + 20 * 60_000;
 /** A region kept from an earlier run fails the update only once its prices are older than this. */
 const MAX_STALE_DAYS = Number(process.env.VM_PRICING_MAX_STALE_DAYS) || 3;
 
+/**
+ * The API can't return only what changed, and on most nights nothing has. So each run fetches
+ * the stalest 1/ROTATION_DAYS of the regions, and the rest only if one of those has new prices.
+ */
+const ROTATION_DAYS = 3;
+
 const MAX_THROTTLED_ATTEMPTS = 10;
 const MAX_ERROR_ATTEMPTS = 7;
 const MAX_THROTTLE_WAIT_MS = 300_000;
@@ -175,15 +181,47 @@ async function fetchWithRetry(url: string): Promise<RetailPriceResponse> {
   );
 }
 
-function readPreviousLastUpdated(region: string): string | null {
+type RegionPrices = Record<string, PackedVmPrices>;
+
+function readPrevious(region: string): { lastUpdated?: string; prices?: RegionPrices } | null {
   const filePath = path.join(DATA_DIR, 'prices', `${region}.json`);
   if (!fs.existsSync(filePath)) return null;
   try {
-    const { lastUpdated } = JSON.parse(fs.readFileSync(filePath, 'utf8')) as { lastUpdated?: string };
-    return lastUpdated ?? null;
+    return JSON.parse(fs.readFileSync(filePath, 'utf8')) as { lastUpdated?: string; prices?: RegionPrices };
   } catch {
     return null;
   }
+}
+
+function daysBefore(date: string, days: number): string {
+  return new Date(Date.parse(date) - days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
+ * Splits regions into those to fetch now, stalest first, and those that can wait. Anything
+ * already ROTATION_DAYS old is due as well, so a missed run is caught up by the next one.
+ */
+function splitDueRegions(
+  previousLastUpdated: Map<string, string | null>,
+  today: string
+): { due: string[]; rest: string[] } {
+  const age = (region: string) => previousLastUpdated.get(region) ?? '';
+  const stalestFirst = [...previousLastUpdated.keys()].sort(
+    (a, b) => age(a).localeCompare(age(b)) || a.localeCompare(b)
+  );
+  const share = Math.ceil(stalestFirst.length / ROTATION_DAYS);
+  const cutoff = daysBefore(today, ROTATION_DAYS);
+  const overdue = stalestFirst.filter((region) => age(region) <= cutoff).length;
+  const count = Math.max(share, overdue);
+  return { due: stalestFirst.slice(0, count), rest: stalestFirst.slice(count) };
+}
+
+/** Compares by SKU, because the API does not guarantee an order. */
+function samePrices(a: RegionPrices, b: RegionPrices): boolean {
+  const skus = Object.keys(a);
+  return (
+    skus.length === Object.keys(b).length && skus.every((sku) => JSON.stringify(a[sku]) === JSON.stringify(b[sku]))
+  );
 }
 
 function buildUrl(filter: string, currency: string): string {
@@ -461,10 +499,17 @@ async function updateVmPricing(): Promise<void> {
   const duplicateConflicts: string[] = [];
   const incompleteRegions: string[] = [];
 
-  console.info(`\nFetching ${BASE_CURRENCY} prices for ${regionNames.length} regions (${CONCURRENCY} at a time)...`);
+  const previousLastUpdated = new Map(regionNames.map((name) => [name, readPrevious(name)?.lastUpdated ?? null]));
+  const { due, rest } = splitDueRegions(previousLastUpdated, lastUpdated);
+  let planned = due.length;
+
+  console.info(
+    `\nFetching ${BASE_CURRENCY} prices for the ${due.length} stalest of ${regionNames.length} regions (${CONCURRENCY} at a time)...`
+  );
   console.info(`  Time budget: ${BUDGET_MINUTES} minutes`);
   let completed = 0;
   const refreshed = new Set<string>();
+  const changedRegions: string[] = [];
   const failedRegions = new Map<string, string>();
 
   const fetchRegion = async (region: string): Promise<void> => {
@@ -500,6 +545,9 @@ async function updateVmPricing(): Promise<void> {
       allSkus.add(sku);
     }
 
+    const previousPrices = readPrevious(region)?.prices;
+    if (!previousPrices || !samePrices(previousPrices, prices)) changedRegions.push(region);
+
     writeJson(path.join(DATA_DIR, 'prices', `${region}.json`), {
       region,
       currency: BASE_CURRENCY,
@@ -511,7 +559,7 @@ async function updateVmPricing(): Promise<void> {
 
     completed++;
     console.info(
-      `  [${String(completed).padStart(2)}/${regionNames.length}] ${region.padEnd(20)} ${String(Object.keys(prices).length).padStart(5)} SKUs from ${items.length} meters`
+      `  [${String(completed).padStart(2)}/${planned}] ${region.padEnd(20)} ${String(Object.keys(prices).length).padStart(5)} SKUs from ${items.length} meters`
     );
   };
 
@@ -525,12 +573,7 @@ async function updateVmPricing(): Promise<void> {
     }
   };
 
-  const previousLastUpdated = new Map(regionNames.map((name) => [name, readPreviousLastUpdated(name)]));
-  // Throttling means a run may not finish, so the stalest regions go first and every region gets its turn.
-  const queue = [...regionNames].sort((a, b) =>
-    (previousLastUpdated.get(a) ?? '').localeCompare(previousLastUpdated.get(b) ?? '')
-  );
-  const worker = async (id: number): Promise<void> => {
+  const worker = async (id: number, queue: string[]): Promise<void> => {
     for (;;) {
       // While the API is throttling, only the first worker keeps going.
       while (id > 0 && isThrottled() && queue.length > 0 && Date.now() < SOFT_DEADLINE) {
@@ -543,7 +586,21 @@ async function updateVmPricing(): Promise<void> {
     }
   };
 
-  await Promise.all(Array.from({ length: CONCURRENCY }, (_, id) => worker(id)));
+  const sweep = async (regions: string[]): Promise<void> => {
+    const queue = [...regions];
+    await Promise.all(Array.from({ length: CONCURRENCY }, (_, id) => worker(id, queue)));
+  };
+
+  await sweep(due);
+
+  const sweepAll = changedRegions.length > 0;
+  if (sweepAll && rest.length > 0) {
+    console.info(`\nPrices changed in ${changedRegions.join(', ')}; fetching the other ${rest.length} regions too...`);
+    planned = regionNames.length;
+    await sweep(rest);
+  } else if (rest.length > 0) {
+    console.info(`\nNo price changes in the regions fetched, so the other ${rest.length} wait for their turn.`);
+  }
 
   if (failedRegions.size > 0 && Date.now() < SOFT_DEADLINE) {
     console.info(`\nRetrying ${failedRegions.size} failed region(s) one at a time after a 2 minute cooldown...`);
@@ -554,10 +611,12 @@ async function updateVmPricing(): Promise<void> {
     }
   }
 
-  const stale = regionNames.filter((name) => !refreshed.has(name));
+  const notRefreshed = regionNames.filter((name) => !refreshed.has(name));
+  const waiting = new Set(sweepAll ? [] : rest);
+  const stale = notRefreshed.filter((name) => !waiting.has(name));
 
   // Regions kept from an earlier run still count towards the catalogue.
-  for (const region of stale) {
+  for (const region of notRefreshed) {
     const filePath = path.join(DATA_DIR, 'prices', `${region}.json`);
     if (!fs.existsSync(filePath)) continue;
     const previous = JSON.parse(fs.readFileSync(filePath, 'utf8')) as { prices: Record<string, unknown> };
@@ -616,7 +675,7 @@ async function updateVmPricing(): Promise<void> {
   );
 
   console.info(
-    `\nRefreshed ${refreshed.size} of ${regionNames.length} regions in ${BASE_CURRENCY}, ${rates.length} currency rates, ${allSkus.size} distinct SKUs`
+    `\nRefreshed ${refreshed.size} of ${regionNames.length} regions (${waiting.size} not due) in ${BASE_CURRENCY}, ${rates.length} currency rates, ${allSkus.size} distinct SKUs`
   );
   console.info(`Output: ${DATA_DIR}`);
 
@@ -625,7 +684,7 @@ async function updateVmPricing(): Promise<void> {
       const reason = failedRegions.get(region) ?? `not started within the ${BUDGET_MINUTES} minute budget`;
       return `${region} (last updated ${previousLastUpdated.get(region) ?? 'never'}): ${reason}`;
     };
-    const cutoff = new Date(Date.now() - MAX_STALE_DAYS * 86_400_000).toISOString().slice(0, 10);
+    const cutoff = daysBefore(lastUpdated, MAX_STALE_DAYS);
     const tooOld = stale.filter((region) => (previousLastUpdated.get(region) ?? '') < cutoff);
 
     if (tooOld.length > 0) {
@@ -648,4 +707,4 @@ if (require.main === module) {
   });
 }
 
-export { updateVmPricing };
+export { samePrices, splitDueRegions, updateVmPricing };
