@@ -589,10 +589,20 @@ async function updateVmPricing(): Promise<void> {
   const sweep = async (regions: string[]): Promise<void> => {
     const queue = [...regions];
     await Promise.all(Array.from({ length: CONCURRENCY }, (_, id) => worker(id, queue)));
+
+    const failed = regions.filter((region) => failedRegions.has(region));
+    if (failed.length === 0 || Date.now() >= SOFT_DEADLINE) return;
+    console.info(`\nRetrying ${failed.length} failed region(s) one at a time after a 2 minute cooldown...`);
+    await sleep(120_000);
+    for (const region of failed) {
+      if (Date.now() >= SOFT_DEADLINE) break;
+      await tryRegion(region);
+    }
   };
 
   await sweep(due);
 
+  // Decided after the retries, since a change may only show up there.
   const sweepAll = changedRegions.length > 0;
   if (sweepAll && rest.length > 0) {
     console.info(`\nPrices changed in ${changedRegions.join(', ')}; fetching the other ${rest.length} regions too...`);
@@ -600,15 +610,6 @@ async function updateVmPricing(): Promise<void> {
     await sweep(rest);
   } else if (rest.length > 0) {
     console.info(`\nNo price changes in the regions fetched, so the other ${rest.length} wait for their turn.`);
-  }
-
-  if (failedRegions.size > 0 && Date.now() < SOFT_DEADLINE) {
-    console.info(`\nRetrying ${failedRegions.size} failed region(s) one at a time after a 2 minute cooldown...`);
-    await sleep(120_000);
-    for (const region of [...failedRegions.keys()]) {
-      if (Date.now() >= SOFT_DEADLINE) break;
-      await tryRegion(region);
-    }
   }
 
   const notRefreshed = regionNames.filter((name) => !refreshed.has(name));
