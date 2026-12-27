@@ -52,10 +52,10 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
-          cache: 'npm'
 
+      # Not npm ci: the full install peaks at about 1.5 GB of memory and was killed on the homelab runner.
       - name: Install dependencies
-        run: npm ci
+        run: node scripts/installDataDeps.mjs
 
       - name: Update Azure IP data
         id: ip
