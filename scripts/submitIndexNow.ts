@@ -2,7 +2,7 @@
  * Submit URLs to IndexNow for immediate indexing by Bing and other search engines.
  *
  * Usage:
- *   ts-node scripts/submitIndexNow.ts [--all | --changed | --url /path1 /path2] [--dry-run]
+ *   npx tsx --tsconfig tsconfig.node.json scripts/submitIndexNow.ts [--all | --changed | --url /path1 /path2] [--dry-run]
  *
  * --all      Submit all indexable static pages (tools, guides, about, home)
  * --changed  Submit data-driven pages plus detail pages whose content changed in the
