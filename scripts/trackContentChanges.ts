@@ -3,7 +3,7 @@
  * VM SKU and base service tag detail page, so sitemap lastmod and IndexNow submissions
  * reflect real content changes rather than the daily data refresh.
  *
- * Usage: ts-node scripts/trackContentChanges.ts
+ * Usage: npx tsx --tsconfig tsconfig.node.json scripts/trackContentChanges.ts
  */
 
 import * as fs from 'fs';

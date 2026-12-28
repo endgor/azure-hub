@@ -8,7 +8,7 @@ import path from 'node:path';
 
 const PACKAGES = [
   // Runs the scripts
-  '@types/node', 'ts-node', 'tsconfig-paths', 'typescript',
+  'tsx',
   // updateRbacData, updateVmSpecs
   '@azure/identity',
   // generateSiteData
