@@ -71,7 +71,7 @@
     "esbuild": "0.28.2",
     "fake-indexeddb": "^6.2.9",
     "gray-matter": "^4.0.3",
-    "oxlint": "^1.99.0",
+    "oxlint": "^1.100.0",
     "postcss": "^8.5.26",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",
