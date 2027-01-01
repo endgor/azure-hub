@@ -39,7 +39,7 @@
     "@xyflow/react": "13.1.0",
     "d3-geo": "^3.1.2",
     "exceljs": "^4.4.0",
-    "lucide-react": "1.95.0",
+    "lucide-react": "1.96.0",
     "next": "16.5.3",
     "papaparse": "^5.7.2",
     "react": "^19.2.8",
@@ -71,13 +71,13 @@
     "esbuild": "0.28.2",
     "fake-indexeddb": "^6.2.9",
     "gray-matter": "^4.0.3",
-    "oxlint": "^1.99.0",
+    "oxlint": "^1.100.0",
     "postcss": "^8.5.26",
     "tailwindcss": "^4.3.5",
-    "tsx": "^4.23.16",
+    "tsx": "^4.23.17",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2",
-    "wrangler": "^4.176.2"
+    "wrangler": "^4.177.0"
   },
   "overrides": {
     "postcss": "^8.5.26",
